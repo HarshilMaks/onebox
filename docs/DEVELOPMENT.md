@@ -113,6 +113,7 @@ Facts to know before trusting a green run (checked on 2026-11-07):
 - `make test` runs `python -m pytest -q` inside the virtual environment, so no `PYTHONPATH` is needed. A bare `pytest` outside it needs `PYTHONPATH=$PWD`, which CI sets.
 - Only `DATABASE_URL` must be exported in the shell for the tests, because the integration fixtures read `os.environ["DATABASE_URL"]`. The other settings can come from `.env`. With it unset a run shows 1 failure and 43 errors, not skips.
 - With PostgreSQL running: 246 passed. With `DATABASE_URL` set but no database: 202 passed and 44 skipped, so a green run without PostgreSQL does **not** cover the integration tests. They create a temporary database per test, so the configured user needs `CREATEDB`.
+- Set `REQUIRE_DB=1` to make a missing database fail the integration tests instead of skipping them. CI sets it, so a CI run cannot pass without them.
 - CI's values are in [`.github/workflows/backend.yml`](../.github/workflows/backend.yml). The full test strategy is [.lock/TEST_STRATEGY.md](../.lock/TEST_STRATEGY.md).
 
 ## Project structure

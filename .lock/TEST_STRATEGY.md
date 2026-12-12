@@ -14,7 +14,7 @@ The pass counts (246 with a database; 202 passed and 44 skipped without) come fr
 
 Integration tests run against real PostgreSQL, not SQLite. The `pending_db` fixture (`tests/integration/conftest.py`) creates a throwaway database per test, builds tables with `Base.metadata.create_all`, points the services at it, and drops it afterwards; `notification_db` in `test_notification_jobs.py` does the same. `test_pending_action_migration.py` runs real Alembic upgrade, a data check, and downgrade. The database user needs `CREATEDB`.
 
-Warning: these fixtures call `pytest.skip` when PostgreSQL is unreachable. A green run without a database silently skips them. They read `os.environ["DATABASE_URL"]`, so with that variable unset they fail instead of skipping. Read the `-ra` summary (set in `pyproject.toml`) for "disposable PostgreSQL database is unavailable".
+Warning: these fixtures call `pytest.skip` when PostgreSQL is unreachable. A green run without a database silently skips them. They read `os.environ["DATABASE_URL"]`, so with that variable unset they fail instead of skipping. With `REQUIRE_DB=1`, which CI sets, a missing database also fails them (a hook in `tests/integration/conftest.py`), so CI cannot go green without running them. Read the `-ra` summary (set in `pyproject.toml`) for "disposable PostgreSQL database is unavailable".
 
 ## 2. Fake providers
 
