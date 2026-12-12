@@ -12,7 +12,7 @@ The design review found gaps in how an approval becomes a write. The approve req
 2. **Claim rechecks authority:** the connection still exists, its switch is Propose, and for a send the sending account is the connection's account.
 3. **Editing supersedes.** An edit creates a new proposal with its own `command_key` and atomically rejects the original, recording `superseded_by` in the audit event.
 4. **Lifetimes:** chat-created proposals keep 15 minutes. Proposals from the email bridge live 48 hours, and conflicts and availability are rechecked when they are claimed.
-5. **Late confirmation is kept.** Finalize accepts a confirmed result when the attempt token matches and the row is still `processing`, even after the lease expired. Lease comparisons use database time, not the application clock.
+5. **Late confirmation is kept.** Finalize accepts a confirmed result when the attempt token matches and the row is still `processing`, even after the lease expired. It also accepts a confirmed *success* when the sweep already moved the row to `reconciliation_required` with the reason `processing_lease_expired` (audit event `succeeded_late`). A late failure or unknown outcome changes nothing there, because "needs checking" is already the honest state. Lease comparisons use database time, not the application clock.
 6. **Reconcile never says `failed` inside a quiet period** of 10 minutes after the attempt started, and Gmail lookups include spam and trash. A draft-then-send flow for Gmail (store the draft id, decide with `drafts.get`) is evaluated in a spike.
 7. **Owners can resolve their own action:** a read-only reconcile on their own action; after a configured delay an unresolved action can be closed as `resolved_by_user`, with an audit event. Operators keep override rights.
 
@@ -32,7 +32,7 @@ Solves: stale approvals, wrong-account sends, lost confirmations, early "failed"
 
 ## Action items
 
-1. [ ] Accept a late confirmation when the attempt token matches (task 0.4).
+1. [x] Accept a late confirmation when the attempt token matches (task 0.4).
 2. [ ] Add the quiet period and spam and trash lookup to Gmail reconcile (task 0.13).
 3. [ ] Add the hash to the approve request, edit supersession and owner reconcile (task 4.1).
 4. [ ] Spike draft-then-send (task 2.1).

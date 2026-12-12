@@ -60,7 +60,7 @@ Recent history usually lands the test commit after the feature commit (for examp
 | 17 | Approval is bound to the payload hash the user saw and to the connection and permission at claim time; editing atomically supersedes the old proposal | PLANNED | none |
 | 18 | Reconcile never declares `failed` inside the quiet period after dispatch | PLANNED | `test_gmail_reconciliation_transitions_are_conservative` covers the other transitions |
 | 19 | Event attendees and reply recipients are limited to the verified sender; bidi and control characters are rejected | PLANNED | none |
-| 20 | A confirmed provider result is accepted when the attempt token still matches, even after the lease expired | PLANNED | none |
+| 20 | A confirmed provider result is accepted when the attempt token still matches, even after the lease expired | BUILT | `test_a_confirmed_send_is_kept_even_if_it_lands_after_the_lease_ended`, `test_a_confirmed_send_is_kept_even_after_the_sweep_gave_up_on_it`; fences: `test_a_late_success_is_fenced_by_attempt_token_and_reason` (wrong token, another reason, payload mismatch) and `test_a_late_failure_or_unknown_outcome_after_the_sweep_changes_nothing` |
 | 21 | Disconnecting or deleting removes the connection's summaries, jobs and cached data | PLANNED | none; the triage and job tables carry no user or connection id today |
 | 22 | Every action schema declares a tier; an undeclared one is treated as C; tier C is never batched and no tier D tool exists | PLANNED | none |
 

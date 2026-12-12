@@ -9,7 +9,7 @@ from email.utils import getaddresses
 from typing import Any, Mapping
 from uuid import UUID
 
-from sqlalchemy import func, or_, select, tuple_, update
+from sqlalchemy import and_, func, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 
 from server.action_payloads import canonicalize_action_payload
@@ -616,16 +616,33 @@ async def _finalize_claimed_action(
     event_type: str,
     evidence: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Fence finalization on status+attempt token so stale workers cannot win."""
+    """Fence finalization on status+attempt token so stale workers cannot win.
+
+    The lease only tells the sweep when to start worrying; nothing re-dispatches a
+    `processing` row, so a result that arrives after the lease ended is still the
+    answer for this attempt and is kept (ADR-0010 rule 5). A *success* is also kept
+    when the sweep already filed the row as "needs checking" for an expired lease and
+    the attempt token still matches. A late failure or unknown outcome changes nothing
+    there: the row already says "needs checking", which is the honest state.
+    """
     attempt_token = _require_attempt_token(action)
     action_id = UUID(str(action["id"]))
+    can_finalize = PendingAction.status == "processing"
+    if status == "succeeded":
+        can_finalize = or_(
+            can_finalize,
+            and_(
+                PendingAction.status == "reconciliation_required",
+                PendingAction.reconciliation_reason == "processing_lease_expired",
+            ),
+        )
     async with AsyncSessionLocal() as db:
         row = await db.scalar(
             select(PendingAction)
             .where(
                 PendingAction.id == action_id,
-                PendingAction.status == "processing",
                 PendingAction.attempt_token == attempt_token,
+                can_finalize,
             )
             .with_for_update()
         )
@@ -635,14 +652,10 @@ async def _finalize_claimed_action(
                 raise PendingActionNotFound()
             return action_to_dict(current)
 
-        if row.lease_expires_at is None or row.lease_expires_at <= _now():
-            _mark_reconciliation_required(
-                db,
-                row,
-                reason="processing_lease_expired",
-                evidence={"finalizer": event_type},
-            )
-        elif status == "reconciliation_required":
+        if row.status == "reconciliation_required":
+            event_type = "succeeded_late"
+            evidence = {**(evidence or {}), "late": True}
+        if status == "reconciliation_required":
             _mark_reconciliation_required(
                 db,
                 row,

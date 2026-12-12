@@ -300,11 +300,11 @@ sequenceDiagram
   A-->>U: action state
 ```
 
-Planned changes to this flow ([ADR-0010](DECISIONS/ADR-0010-approval-and-execution-protocol.md)): the approve request carries the payload hash the user saw; the claim rechecks the connection, the Propose switch and the sending account; editing a proposal atomically rejects the original; and a confirmed result is accepted after the lease expired when the attempt token still matches.
+Planned changes to this flow ([ADR-0010](DECISIONS/ADR-0010-approval-and-execution-protocol.md)): the approve request carries the payload hash the user saw; the claim rechecks the connection, the Propose switch and the sending account; and editing a proposal atomically rejects the original. A confirmed result is already accepted after the lease expired (see section 11).
 
 ### 8.4 Unknown outcome and reconcile [BUILT]
 
-An operator calls `POST /actions/{id}/reconcile`. A read-only lookup (Gmail marker search, Calendar event get, Tasks marker scan) moves the action to `succeeded`, `failed`, or leaves it `reconciliation_required` with fresh evidence. An expired-lease `processing` action is promoted to `reconciliation_required` on the next approve attempt or reconcile call. **Gaps:** nothing promotes it automatically yet (TASKS 0.4), and a Gmail lookup that finds nothing returns `failed` at once, although the write may land late or hide in spam or trash. Planned (ADR-0010, TASKS 0.13): no `failed` within 10 minutes of the attempt, spam and trash included, and a read-only reconcile that owners can run on their own action.
+An operator calls `POST /actions/{id}/reconcile`. A read-only lookup (Gmail marker search, Calendar event get, Tasks marker scan) moves the action to `succeeded`, `failed`, or leaves it `reconciliation_required` with fresh evidence. A `processing` action whose lease ended more than 60 seconds ago is promoted to `reconciliation_required` by the worker's sweep (every 30 seconds), or on the next approve attempt or reconcile call; a confirmed success that arrives afterwards is still kept (ADR-0010 rule 5). **Gaps:** a Gmail lookup that finds nothing returns `failed` at once, although the write may land late or hide in spam or trash. Planned (ADR-0010, TASKS 0.13): no `failed` within 10 minutes of the attempt, spam and trash included, and a read-only reconcile that owners can run on their own action.
 
 ### 8.5 Disconnect [PLANNED]
 
@@ -361,7 +361,7 @@ The model that reads untrusted content has **no tools** [BUILT for triage]. Plai
 
 | Failure | Behavior |
 |---|---|
-| Process dies after the provider accepted a write | Row stays `processing`; lease expires; promoted to `reconciliation_required` on next touch; automatic sweep PLANNED |
+| Process dies after the provider accepted a write | Row stays `processing`; 60 s after the lease ends the worker's sweep promotes it to `reconciliation_required` and audits it (`swept_expired_lease`); an operator reconciles it |
 | Provider timeout or lost response | `AmbiguousActionOutcome`; never retried; reconcile |
 | Credentials cannot be loaded after approval (any error, for example a database failure) | Nothing was sent, so the action ends `failed` with `credentials_unavailable_before_dispatch` instead of staying `processing` |
 | Duplicate Pub/Sub delivery | Unique `pubsub_message_id`; ignored |
