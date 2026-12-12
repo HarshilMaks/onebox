@@ -351,6 +351,14 @@ async def claim_triage_work(
             return None
         if row.next_attempt_at is not None and row.next_attempt_at > now:
             return None
+        if row.attempt_count >= settings.GMAIL_TRIAGE_MAX_ATTEMPTS:
+            # A message that keeps failing must not hold back every later message.
+            row.state = "dead_letter"
+            row.last_error_code = "triage_attempts_exhausted"
+            row.next_attempt_at = None
+            row.processed_at = now
+            await db.commit()
+            return None
         row.attempt_count += 1
         row.lease_token = secrets.token_urlsafe(32)
         row.lease_expires_at = now + lease_duration

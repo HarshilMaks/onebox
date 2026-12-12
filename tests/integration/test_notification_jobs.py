@@ -342,6 +342,34 @@ async def test_resync_and_retryable_triage_work_are_reclaimable(notification_db,
 
 
 @pytest.mark.asyncio
+async def test_triage_work_is_dead_lettered_after_the_attempt_limit(notification_db, monkeypatch):
+    monkeypatch.setattr(notification_jobs.settings, "GMAIL_TRIAGE_MAX_ATTEMPTS", 2)
+    work_key = {"mailbox_email": "owner@example.com", "message_id": "gmail-poison", "source_history_id": 101}
+
+    for _ in range(2):
+        claim = await claim_triage_work(**work_key)
+        assert claim is not None
+        await release_triage_work(claim, error_code="triage_llm_unavailable")
+        async with notification_db() as session:
+            work = await session.get(notification_jobs.GmailTriageWork, claim.id)
+            work.next_attempt_at = notification_jobs._now()
+            await session.commit()
+
+    assert await claim_triage_work(**work_key) is None
+    assert await notification_jobs.triage_work_is_terminal(
+        mailbox_email="owner@example.com", message_id="gmail-poison"
+    )
+    async with notification_db() as session:
+        work = await session.scalar(
+            select(notification_jobs.GmailTriageWork).where(
+                notification_jobs.GmailTriageWork.message_id == "gmail-poison"
+            )
+        )
+        assert work.state == "dead_letter"
+        assert work.last_error_code == "triage_attempts_exhausted"
+
+
+@pytest.mark.asyncio
 async def test_enqueue_refuses_unbaselined_mailbox(notification_db, monkeypatch):
     owner_id = uuid.uuid4()
 

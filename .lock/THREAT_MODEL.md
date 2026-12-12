@@ -81,7 +81,7 @@ User refresh tokens · mail, calendar and task content (read from providers) · 
 - **Legacy plaintext column** `token_json` still exists for a dual-read migration; a backfill command exists in `server/commands/`. Confirm no plaintext rows remain, then drop the column.
 - **What is stored in plain text:** proposal payloads (full message bodies for sends and replies), triage summaries and audit evidence are not encrypted; only tokens are. Redis caches parsed mail for 60 seconds (lists) and 300 seconds (message detail). Retention defaults: proposals 30 days, notification jobs 14 days, triage work 14 days.
 - `python-jose==3.3.0` is pinned; later releases fixed advisories (recalled, not scanned). Add dependency scanning, then bump or replace. CI has no dependency scanning or coverage tooling today.
-- **Triage retries are uncapped.** The HTTP error handler discards detail strings.
+- **The HTTP error handler discards detail strings.**
 - Expired-lease `processing` actions are promoted only on the next approve or reconcile call, not automatically.
 
 ## 8. Allowed and forbidden claims

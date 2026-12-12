@@ -20,7 +20,7 @@ Order: 0.1, 0.10, 0.2, 0.3, 0.12, 0.11, 0.4, 0.13, 0.5, 0.6, 0.7, 0.8, 0.9. Reas
 |---|---|---|---|---|
 | 0.1 | Baseline: confirm `main` is clean and in sync; run the full suite | — | main · S | todo |
 | 0.2 | Keep the worker loop alive and fed when retention cleanup fails | 0.1 | main · S | done |
-| 0.3 | Cap triage retries | 0.1 | main · S | todo |
+| 0.3 | Cap triage retries | 0.1 | main · S | done |
 | 0.4 | Promote stuck `processing` actions; accept a confirmed late outcome | 0.1, 0.10 | `fix/stuck-action-sweep` · L | todo |
 | 0.5 | Field-level validation errors and stable error codes | 0.1 | `refactor/error-envelope` · M | todo |
 | 0.6 | Remove ledger bypasses and the broad Gmail scope | 0.1 | `fix/remove-ledger-bypasses` · L | todo |

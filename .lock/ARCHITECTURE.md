@@ -331,7 +331,7 @@ stateDiagram-v2
 
 ### Background work [BUILT, retry edges simplified]
 
-`gmail_notification_jobs`: `pending → processing → succeeded`. After `GMAIL_NOTIFICATION_MAX_ATTEMPTS` (default 5) a job returns to `pending` and the mailbox enters a bounded resync; a job reaches `dead_letter` only when that resync hits its cap (`GMAIL_RESYNC_MAX_MESSAGES`, default 100), the mailbox state is missing, or a worker dead-letters it. `gmail_triage_work`: `processing → succeeded | noop | dead_letter`. Both use leases (the job lease is 120 seconds) and `next_attempt_at` for backoff. Tasks that find nothing during reconcile stay `reconciliation_required`. Known gap: triage retries are not capped (TASKS 0.3).
+`gmail_notification_jobs`: `pending → processing → succeeded`. After `GMAIL_NOTIFICATION_MAX_ATTEMPTS` (default 5) a job returns to `pending` and the mailbox enters a bounded resync; a job reaches `dead_letter` only when that resync hits its cap (`GMAIL_RESYNC_MAX_MESSAGES`, default 100), the mailbox state is missing, or a worker dead-letters it. `gmail_triage_work`: `processing → succeeded | noop | dead_letter`. Both use leases (the job lease is 120 seconds) and `next_attempt_at` for backoff. Tasks that find nothing during reconcile stay `reconciliation_required`. After `GMAIL_TRIAGE_MAX_ATTEMPTS` (default 5) a triage row is dead-lettered as `triage_attempts_exhausted`, so one failing message cannot hold back later mail (TASKS 0.3).
 
 ## 10. Security architecture
 

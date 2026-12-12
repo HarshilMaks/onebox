@@ -129,6 +129,7 @@ class Settings(BaseSettings):
     GMAIL_NOTIFICATION_POLL_SECONDS: float = Field(default=1.0, gt=0, le=60)
     GMAIL_NOTIFICATION_LEASE_SECONDS: int = Field(default=120, ge=10, le=3_600)
     GMAIL_NOTIFICATION_MAX_ATTEMPTS: int = Field(default=5, ge=1, le=100)
+    GMAIL_TRIAGE_MAX_ATTEMPTS: int = Field(default=5, ge=1, le=100)
     GMAIL_RETRY_BACKOFF_INITIAL_SECONDS: int = Field(default=5, ge=1, le=3_600)
     GMAIL_RETRY_BACKOFF_MAX_SECONDS: int = Field(default=300, ge=1, le=86_400)
     GMAIL_RESYNC_MAX_MESSAGES: int = Field(default=100, ge=1, le=1_000)
