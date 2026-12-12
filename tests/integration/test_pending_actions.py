@@ -26,6 +26,7 @@ from server.services.pending_actions import (
     finalize_pre_dispatch_failure,
     get_pending_action,
     list_pending_actions,
+    promote_stuck_actions,
     reject_pending_action,
 )
 
@@ -316,7 +317,8 @@ async def test_gmail_reconciliation_transitions_are_conservative(pending_db, own
     assert did_claim is True
     async with pending_db() as session:
         row = await session.get(PendingAction, expired_lease["id"])
-        row.lease_expires_at = pending_actions._now() - timedelta(seconds=1)
+        # Past the grace period; a lease that ended seconds ago is left to the finalizer.
+        row.lease_expires_at = pending_actions._now() - timedelta(minutes=2)
         await session.commit()
     recovered = await pending_actions.reconcile_pending_action(
         expired_lease["id"],
@@ -708,6 +710,126 @@ async def test_sweep_skips_a_row_that_an_approval_currently_holds_locked(pending
     async with pending_db() as session:
         assert await expire_stale_actions(session) == 1  # picked up on the next pass
         await session.commit()
+
+
+async def _lease_ended(sessions, action_id, *, seconds_ago: int) -> None:
+    await _set_columns(
+        sessions, action_id, lease_expires_at=datetime.now(timezone.utc) - timedelta(seconds=seconds_ago)
+    )
+
+
+async def _stage_processing(sessions, owner, label: str, *, lease_ended_seconds_ago: int) -> dict[str, Any]:
+    action = await _stage_email(owner, label)
+    _, did_claim = await claim_pending_action(action["id"], owner)
+    assert did_claim
+    await _lease_ended(sessions, action["id"], seconds_ago=lease_ended_seconds_ago)
+    return action
+
+
+@pytest.mark.asyncio
+async def test_sweep_promotes_a_stuck_action_after_the_grace_period_and_audits_it(pending_db, owner_id):
+    action = await _stage_processing(pending_db, owner_id, "stuck-promote", lease_ended_seconds_ago=120)
+
+    async with pending_db() as session:
+        assert await promote_stuck_actions(session) == 1
+        await session.commit()
+
+    stuck = await get_pending_action(action["id"], owner_id)
+    assert stuck["status"] == "reconciliation_required"
+    assert stuck["reconciliation_reason"] == "processing_lease_expired"
+    async with pending_db() as session:
+        events = (
+            await session.execute(
+                text(
+                    "SELECT old_status, new_status, reason, actor_user_id FROM pending_action_audit_events "
+                    "WHERE action_id = :id AND event_type = 'swept_expired_lease'"
+                ),
+                {"id": action["id"]},
+            )
+        ).all()
+    assert [tuple(event) for event in events] == [
+        ("processing", "reconciliation_required", "processing_lease_expired", None)
+    ]
+
+
+@pytest.mark.asyncio
+async def test_sweep_leaves_a_row_alone_while_the_grace_period_runs(pending_db, owner_id):
+    action = await _stage_processing(pending_db, owner_id, "stuck-grace", lease_ended_seconds_ago=30)
+
+    async with pending_db() as session:
+        assert await promote_stuck_actions(session) == 0
+        await session.commit()
+
+    assert (await get_pending_action(action["id"], owner_id))["status"] == "processing"
+
+
+@pytest.mark.asyncio
+async def test_sweep_ignores_other_states_and_a_second_pass_changes_nothing(pending_db, owner_id):
+    pending = await _stage_email(owner_id, "stuck-pending")
+    done = await _stage_processing(pending_db, owner_id, "stuck-done", lease_ended_seconds_ago=120)
+    await _set_columns(pending_db, done["id"], status="succeeded")
+    stuck = await _stage_processing(pending_db, owner_id, "stuck-real", lease_ended_seconds_ago=120)
+
+    async with pending_db() as session:
+        assert await promote_stuck_actions(session) == 1
+        await session.commit()
+    async with pending_db() as session:
+        assert await promote_stuck_actions(session) == 0
+        await session.commit()
+        sweeps = await session.scalar(
+            text("SELECT count(*) FROM pending_action_audit_events WHERE event_type = 'swept_expired_lease'")
+        )
+
+    assert sweeps == 1
+    assert (await get_pending_action(pending["id"], owner_id))["status"] == "pending"
+    assert (await get_pending_action(done["id"], owner_id))["status"] == "succeeded"
+    assert (await get_pending_action(stuck["id"], owner_id))["status"] == "reconciliation_required"
+
+
+@pytest.mark.asyncio
+async def test_sweep_skips_a_row_that_a_finalizer_currently_holds_locked(pending_db, owner_id):
+    action = await _stage_processing(pending_db, owner_id, "stuck-locked", lease_ended_seconds_ago=120)
+
+    async with pending_db() as finalizer:
+        await finalizer.execute(
+            text("SELECT id FROM pending_actions WHERE id = :id FOR UPDATE"), {"id": action["id"]}
+        )
+        async with pending_db() as sweeper:
+            assert await promote_stuck_actions(sweeper) == 0  # skipped, not blocked or overwritten
+            await sweeper.commit()
+        await finalizer.rollback()
+
+    async with pending_db() as session:
+        assert await promote_stuck_actions(session) == 1  # picked up on the next pass
+        await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_a_second_approve_click_during_the_grace_period_dispatches_nothing(pending_db, owner_id):
+    action = await _stage_processing(pending_db, owner_id, "stuck-second-click", lease_ended_seconds_ago=30)
+
+    current, did_claim = await claim_pending_action(action["id"], owner_id)
+
+    assert did_claim is False
+    assert current["status"] == "processing"
+
+
+@pytest.mark.asyncio
+async def test_a_second_approve_click_after_the_grace_period_promotes_without_dispatching(pending_db, owner_id):
+    action = await _stage_processing(pending_db, owner_id, "stuck-late-click", lease_ended_seconds_ago=120)
+
+    current, did_claim = await claim_pending_action(action["id"], owner_id)
+
+    assert did_claim is False
+    assert current["status"] == "reconciliation_required"
+
+
+@pytest.mark.asyncio
+async def test_an_operator_cannot_reconcile_a_row_that_is_still_inside_the_grace_period(pending_db, owner_id):
+    action = await _stage_processing(pending_db, owner_id, "stuck-operator", lease_ended_seconds_ago=30)
+
+    with pytest.raises(pending_actions.PendingActionInvalidState):
+        await pending_actions.reconcile_pending_action(action["id"], uuid.uuid4())
 
 
 @pytest.mark.asyncio

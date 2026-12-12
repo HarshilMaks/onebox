@@ -9,7 +9,7 @@ from email.utils import getaddresses
 from typing import Any, Mapping
 from uuid import UUID
 
-from sqlalchemy import func, select, tuple_, update
+from sqlalchemy import func, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 
 from server.action_payloads import canonicalize_action_payload
@@ -39,6 +39,9 @@ SUPPORTED_ACTIONS = {
 }
 PENDING_ACTION_TTL = timedelta(minutes=15)
 PROCESSING_LEASE = timedelta(minutes=2)
+# A finalizer may still land just after the lease ends (slow credential refresh), so the
+# sweep and the touch paths wait this long before calling a row stuck.
+SWEEP_GRACE = timedelta(seconds=60)
 _EXPIRY_SWEEP_BATCH = 500
 _COMMAND_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
 
@@ -66,6 +69,13 @@ def _now() -> datetime:
 async def _db_now(db: Any) -> datetime:
     """The database clock: every process shares it, so lease times cannot drift apart."""
     return await db.scalar(select(func.now()))
+
+
+def _lease_promotable(row: PendingAction, db_now: datetime) -> bool:
+    """True once a `processing` row's lease ended more than SWEEP_GRACE ago (or never had one)."""
+    return row.status == "processing" and (
+        row.lease_expires_at is None or row.lease_expires_at + SWEEP_GRACE <= db_now
+    )
 
 
 def issue_command_key() -> str:
@@ -378,6 +388,65 @@ async def expire_stale_actions(db: Any, *, now: datetime | None = None) -> int:
             return swept
 
 
+async def promote_stuck_actions(db: Any, *, now: datetime | None = None) -> int:
+    """Move `processing` rows whose lease ended more than SWEEP_GRACE ago to `reconciliation_required`.
+
+    A crash after the provider accepted a write leaves the row `processing` for ever, because
+    nothing re-dispatches it. This only changes what the row says (it may have gone through),
+    audits each row and logs it, so an overdue action is never mistaken for a running one.
+    Locked rows (a finalizer is writing) are skipped until the next pass. Runs inside the
+    caller's transaction and compares against the database clock.
+    """
+    cutoff = (now or await _db_now(db)) - SWEEP_GRACE
+    promoted = 0
+    while True:
+        stuck = (
+            select(PendingAction.id)
+            .where(
+                PendingAction.status == "processing",
+                or_(PendingAction.lease_expires_at.is_(None), PendingAction.lease_expires_at <= cutoff),
+            )
+            .order_by(PendingAction.lease_expires_at)
+            .limit(_EXPIRY_SWEEP_BATCH)
+            .with_for_update(skip_locked=True)
+        )
+        result = await db.execute(
+            update(PendingAction)
+            .where(PendingAction.id.in_(stuck), PendingAction.status == "processing")
+            .values(
+                status="reconciliation_required",
+                error_code="processing_lease_expired",
+                reconciliation_reason="processing_lease_expired",
+                reconciliation_evidence={"promotion": "stuck_action_sweep"},
+                reconciliation_required_at=func.now(),
+                processed_at=func.now(),
+            )
+            .returning(PendingAction.id, PendingAction.attempt_token, PendingAction.attempt_count)
+        )
+        rows = result.all()
+        db.add_all(
+            PendingActionAuditEvent(
+                action_id=row.id,
+                event_type="swept_expired_lease",
+                old_status="processing",
+                new_status="reconciliation_required",
+                attempt_token=row.attempt_token,
+                reason="processing_lease_expired",
+                evidence={"promotion": "stuck_action_sweep", "attempt_count": row.attempt_count},
+            )
+            for row in rows
+        )
+        for row in rows:
+            logger.warning(
+                "Action %s was still processing after its lease (attempt %s); now needs checking",
+                row.id,
+                row.attempt_count,
+            )
+        promoted += len(rows)
+        if len(rows) < _EXPIRY_SWEEP_BATCH:
+            return promoted
+
+
 async def list_pending_actions(
     user_id: UUID,
     *,
@@ -477,9 +546,7 @@ async def claim_pending_action(action_id: UUID, user_id: UUID) -> tuple[dict[str
             raise PendingActionNotFound()
         now = await _db_now(db)
 
-        if action.status == "processing" and (
-            action.lease_expires_at is None or action.lease_expires_at <= now
-        ):
+        if _lease_promotable(action, now):
             _mark_reconciliation_required(
                 db,
                 action,
@@ -679,9 +746,7 @@ async def reconcile_pending_action(
         row = await db.scalar(select(PendingAction).where(PendingAction.id == action_id).with_for_update())
         if row is None:
             raise PendingActionNotFound()
-        if row.status == "processing" and (
-            row.lease_expires_at is None or row.lease_expires_at <= _now()
-        ):
+        if _lease_promotable(row, await _db_now(db)):
             _mark_reconciliation_required(
                 db,
                 row,
