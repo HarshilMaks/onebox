@@ -1,6 +1,6 @@
 # API reference
 
-HTTP and event-stream behavior **as built today**. The source of truth for request and response shapes is [`openapi.json`](openapi.json), which CI keeps in step with the code. Examples are abridged. The one-line table of every route is in [ARCHITECTURE.md](../.lock/ARCHITECTURE.md#4-api-surface-built); planned changes are in [TASKS.md](../.lock/TASKS.md).
+HTTP and event-stream behavior **as built today**. The source of truth for request and response shapes is [`openapi.json`](openapi.json), which CI keeps in step with the code. Examples are abridged. This guide covers the agent, action, triage and health endpoints; the direct mail endpoints (read, search, send, star, delete) are described only in `openapi.json`. The one-line table of every route is in [ARCHITECTURE.md](../.lock/ARCHITECTURE.md#4-api-surface-built); planned changes are in [TASKS.md](../.lock/TASKS.md).
 
 All authenticated endpoints require an `Authorization: Bearer <JWT_TOKEN>` header with matching `JWT_ISSUER` and `JWT_AUDIENCE`.
 
