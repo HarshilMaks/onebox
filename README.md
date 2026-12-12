@@ -80,7 +80,7 @@ What you can rely on:
 What is not true yet:
 
 - The direct mail endpoints (`/mail/send`, delete, trash) act as the signed-in user and do not go through the approval ledger. Routing or removing them is the first planned task.
-- A stuck `processing` action becomes "needs checking" only when something touches it; there is no automatic sweep.
+- A confirmed result that arrives after the 2-minute lease is discarded and the action is filed as "needs checking" (planned: task 0.4).
 - Nothing here is claimed to be "exactly once", "zero retention" or "cannot be tricked". The threat model lists the gaps: [.lock/THREAT_MODEL.md](.lock/THREAT_MODEL.md).
 
 ---

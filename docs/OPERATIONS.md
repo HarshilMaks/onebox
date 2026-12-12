@@ -176,7 +176,7 @@ Start from the symptom. "Today" describes what the code does now; "Planned" name
 
 1. Read it: `GET /actions/{action_id}` shows the status and its audit events.
 2. Today: an authorized operator (a user id in `PENDING_ACTION_OPERATOR_IDS`) calls `POST /actions/{action_id}/reconcile`. It searches the provider for the deterministic marker, records what it found, and changes the state only when the outcome is known.
-3. A `processing` row whose 2-minute lease has expired moves to `reconciliation_required` only when something touches it. No automatic sweep exists yet (planned: task 0.4).
+3. A `processing` row whose 2-minute lease ended more than 60 seconds ago is moved to `reconciliation_required` by the worker's sweep (every `ACTION_SWEEP_INTERVAL_SECONDS`, 30 by default), so it shows "needs checking" within about 3.5 minutes. The audit event is `swept_expired_lease` and the worker logs a warning per row. If rows stay `processing` for longer, the worker is down: check `/readyz`.
 4. Before trusting `failed` on a send, look in Sent, Spam and Trash by hand. Today a lookup that finds nothing can say `failed` at once even if the message lands a few minutes later (planned: task 0.13, a 10-minute quiet period).
 5. Never approve again, resend by hand, edit the stored payload or delete the row. The payload hash check refuses an edited row, and a second send is a duplicate.
 

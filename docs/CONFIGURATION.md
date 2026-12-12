@@ -67,6 +67,7 @@ The application uses typed Pydantic settings (`server/config.py`) that fail fast
 | `GMAIL_TRIAGE_MAX_ATTEMPTS` | No | `5` | Analysis attempts for one message before it is dead-lettered (`triage_attempts_exhausted`) so it cannot block later mail. |
 | `GMAIL_RETRY_BACKOFF_INITIAL_SECONDS` / `GMAIL_RETRY_BACKOFF_MAX_SECONDS` | No | `5` / `300` | Exponential backoff range for job, triage, resync, and watch retries. |
 | `GMAIL_WATCH_RENEWAL_SECONDS` | No | `86400` | Renew the Gmail watch when it expires within this window. |
+| `ACTION_SWEEP_INTERVAL_SECONDS` | No | `30` | How often the worker moves an action stuck in `processing` to "needs checking" once its 2-minute lease has been over for 60 seconds. Range 5 to 3600. |
 | `GMAIL_WORKER_LIVENESS_SECONDS` | No | `60` | Heartbeat age after which health and readiness report the worker as stale. |
 | `PUBSUB_MAX_ENVELOPE_BYTES` | No | `65536` | Maximum Pub/Sub push body size. |
 | `PENDING_ACTION_RETENTION_DAYS` | No | `30` | Days to keep terminal pending actions. |

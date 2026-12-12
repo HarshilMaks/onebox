@@ -119,6 +119,8 @@ class Settings(BaseSettings):
     GMAIL_JOB_RETENTION_DAYS: int = Field(default=14, ge=1, le=3650)
     GMAIL_TRIAGE_RETENTION_DAYS: int = Field(default=14, ge=1, le=3650)
     RETENTION_CLEANUP_INTERVAL_SECONDS: int = Field(default=3600, ge=60, le=86_400)
+    # How often the worker moves actions stuck in "processing" to "needs checking".
+    ACTION_SWEEP_INTERVAL_SECONDS: int = Field(default=30, ge=5, le=3600)
     # Set only for a controlled local/private network. Staging and production
     # otherwise require authenticated TLS Redis; PostgreSQL TLS is always required.
     REDIS_TRUSTED_LOCAL_NETWORK: bool = False

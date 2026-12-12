@@ -24,6 +24,7 @@ from server.services.credentials import (
     load_connected_google_connection,
 )
 from server.mail.inbound import extract_email_content, should_process_email
+from server.services.pending_actions import sweep_stuck_actions
 from server.services.retention import prune_retained_records
 from server.services.notification_jobs import (
     ClaimedNotificationJob,
@@ -423,6 +424,7 @@ async def run_notification_worker(stop_event: asyncio.Event, owner_id: UUID) -> 
         settings.GMAIL_NOTIFICATION_POLL_SECONDS,
     )
     last_retention_cleanup = 0.0
+    last_action_sweep = 0.0
     while not stop_event.is_set():
         try:
             if monotonic() - last_retention_cleanup >= settings.RETENTION_CLEANUP_INTERVAL_SECONDS:
@@ -434,6 +436,15 @@ async def run_notification_worker(stop_event: asyncio.Event, owner_id: UUID) -> 
                     logger.exception("Retention cleanup failed; it will be retried at the next interval")
                 finally:
                     last_retention_cleanup = monotonic()
+            if monotonic() - last_action_sweep >= settings.ACTION_SWEEP_INTERVAL_SECONDS:
+                try:
+                    await sweep_stuck_actions()
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    logger.exception("Stuck-action sweep failed; it will be retried at the next interval")
+                finally:
+                    last_action_sweep = monotonic()
             await record_worker_heartbeat(owner_id)
             await renew_automation_watch(owner_id)
             claim = await claim_notification_job(owner_id)

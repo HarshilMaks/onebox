@@ -447,6 +447,14 @@ async def promote_stuck_actions(db: Any, *, now: datetime | None = None) -> int:
             return promoted
 
 
+async def sweep_stuck_actions() -> int:
+    """Run `promote_stuck_actions` in its own session and commit, for the worker loop."""
+    async with AsyncSessionLocal() as db:
+        promoted = await promote_stuck_actions(db)
+        await db.commit()
+        return promoted
+
+
 async def list_pending_actions(
     user_id: UUID,
     *,

@@ -753,6 +753,15 @@ async def test_sweep_promotes_a_stuck_action_after_the_grace_period_and_audits_i
 
 
 @pytest.mark.asyncio
+async def test_sweep_entry_point_commits_in_its_own_session(pending_db, owner_id):
+    action = await _stage_processing(pending_db, owner_id, "stuck-entry", lease_ended_seconds_ago=120)
+
+    assert await pending_actions.sweep_stuck_actions() == 1
+
+    assert (await get_pending_action(action["id"], owner_id))["status"] == "reconciliation_required"
+
+
+@pytest.mark.asyncio
 async def test_sweep_leaves_a_row_alone_while_the_grace_period_runs(pending_db, owner_id):
     action = await _stage_processing(pending_db, owner_id, "stuck-grace", lease_ended_seconds_ago=30)
 
