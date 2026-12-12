@@ -33,6 +33,6 @@ Solves: stale approvals, wrong-account sends, lost confirmations, early "failed"
 ## Action items
 
 1. [x] Accept a late confirmation when the attempt token matches (task 0.4).
-2. [ ] Add the quiet period and spam and trash lookup to Gmail reconcile (task 0.13).
+2. [x] Add the quiet period and spam and trash lookup to Gmail reconcile (task 0.13).
 3. [ ] Add the hash to the approve request, edit supersession and owner reconcile (task 4.1).
 4. [ ] Spike draft-then-send (task 2.1).

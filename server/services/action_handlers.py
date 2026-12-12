@@ -290,7 +290,8 @@ async def _reconcile_gmail(
     matches: list[dict[str, Any]] = []
     page_token: str | None = None
     while True:
-        kwargs: dict[str, Any] = {"userId": "me", "q": query, "maxResults": 10}
+        # Search spam and trash too: a message filed there is still a sent message.
+        kwargs: dict[str, Any] = {"userId": "me", "q": query, "maxResults": 10, "includeSpamTrash": True}
         if page_token:
             kwargs["pageToken"] = page_token
         response = await execute_google_read_request(

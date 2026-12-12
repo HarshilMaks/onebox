@@ -104,6 +104,20 @@ class FakeReconcileGmail:
         return _Users(self.messages_api)
 
 
+class _SpamOnlyMessages(_ReconcileMessages):
+    """Gmail leaves spam and trash out of a search unless the caller asks for them."""
+
+    def list(self, **kwargs):
+        if not kwargs.get("includeSpamTrash"):
+            return _Request(lambda: {})
+        return super().list(**kwargs)
+
+
+class FakeSpamOnlyGmail(FakeReconcileGmail):
+    def __init__(self, command_key: str, recipient: str):
+        self.messages_api = _SpamOnlyMessages(command_key, recipient, match_count=1)
+
+
 class _PaginatedReconcileMessages:
     def list(self, **kwargs):
         if kwargs.get("pageToken") is None:
@@ -411,6 +425,18 @@ async def test_an_action_that_never_reached_the_provider_has_no_quiet_period(pen
     result = await _reconcile_email(claimed, matches=0)
 
     assert result["status"] == "failed"
+
+
+@pytest.mark.asyncio
+async def test_a_message_sitting_in_spam_or_trash_is_found(pending_db, owner_id):
+    claimed = await _stage_processing(pending_db, owner_id, "quiet-spam", lease_ended_seconds_ago=120)
+    await _attempt_started_minutes_ago(pending_db, claimed["id"], 11)
+
+    result = await pending_actions.reconcile_pending_action(
+        claimed["id"], uuid.uuid4(), gmail_service=FakeSpamOnlyGmail(claimed["command_key"], "recipient@example.com")
+    )
+
+    assert result["status"] == "succeeded"
 
 
 @pytest.mark.asyncio
