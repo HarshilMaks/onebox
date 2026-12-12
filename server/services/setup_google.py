@@ -48,7 +48,7 @@ def get_current_user_info(
             algorithms=[settings.ALGORITHM],
             audience=settings.JWT_AUDIENCE,
             issuer=settings.JWT_ISSUER,
-            options={"require_exp": True},
+            options={"require_exp": True, "require_aud": True},
         )
         return AuthenticatedPrincipal.from_verified_claims(payload)
     except HTTPException:

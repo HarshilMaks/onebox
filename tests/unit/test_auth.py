@@ -113,6 +113,21 @@ def test_missing_exp_claim_returns_stable_401(auth_module):
     _assert_unauthorized(auth_module, token)
 
 
+def test_missing_audience_claim_returns_stable_401(auth_module):
+    token = jwt.encode(
+        {
+            "sub": str(uuid4()),
+            "email": "person@example.com",
+            "iss": auth_module.settings.JWT_ISSUER,
+            "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
+        },
+        auth_module.settings.SECRET_KEY,
+        algorithm="HS256",
+    )
+
+    _assert_unauthorized(auth_module, token)
+
+
 @pytest.mark.parametrize(
     "overrides",
     [

@@ -139,7 +139,7 @@ class Settings(BaseSettings):
     GMAIL_WATCH_RENEWAL_SECONDS: int = Field(default=86_400, ge=300, le=604_800)
     GMAIL_WORKER_LIVENESS_SECONDS: int = Field(default=60, ge=10, le=3_600)
 
-    # JWT contract. Priority 3 will enforce issuer and audience at verification.
+    # JWT contract: verification checks the issuer and audience and requires exp and aud.
     SECRET_KEY: str
     ALGORITHM: Literal["HS256"] = "HS256"
     JWT_ISSUER: str
