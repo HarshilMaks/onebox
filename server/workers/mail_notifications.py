@@ -426,8 +426,14 @@ async def run_notification_worker(stop_event: asyncio.Event, owner_id: UUID) -> 
     while not stop_event.is_set():
         try:
             if monotonic() - last_retention_cleanup >= settings.RETENTION_CLEANUP_INTERVAL_SECONDS:
-                await prune_retained_records()
-                last_retention_cleanup = monotonic()
+                try:
+                    await prune_retained_records()
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    logger.exception("Retention cleanup failed; it will be retried at the next interval")
+                finally:
+                    last_retention_cleanup = monotonic()
             await record_worker_heartbeat(owner_id)
             await renew_automation_watch(owner_id)
             claim = await claim_notification_job(owner_id)

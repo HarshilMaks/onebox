@@ -367,7 +367,7 @@ The model that reads untrusted content has **no tools** [BUILT for triage]. Plai
 | Two workers, same message | Lease plus unique `(mailbox, message)` row |
 | Gemini unavailable or slow | Triage work released with backoff; interactive call returns a provider error |
 | Redis down | Cache treated as miss; OAuth state flow fails closed |
-| Retention cleanup raises | Today the loop survives (it logs and retries), but cleanup runs before the heartbeat, watch renewal and job claim, so a persistent failure claims no work and `/readyz` reports the worker stale (TASKS 0.2). Target: cleanup isolated from the loop |
+| Retention cleanup raises | The failure is logged and isolated: the heartbeat, watch renewal and job claim keep running, and the next cleanup waits for its interval (TASKS 0.2) |
 | Gmail watch expires | Renewed by worker; resync on stale history id |
 
 ## 12. Capacity and cost estimate

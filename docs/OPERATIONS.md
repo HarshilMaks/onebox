@@ -183,7 +183,7 @@ Start from the symptom. "Today" describes what the code does now; "Planned" name
 1. Check `/livez` and `/readyz`, then with the operator token `/mail/agent/health` and `/mail/agent/status` (valid watch, fresh worker heartbeat, idle recovery, no dead-lettered jobs).
 2. Expired watch: `POST /mail/renew-watch` after checking the status. Never call Gmail `users.stop` during a rolling restart. See "Watch renewal, recovery, and reconciliation" above for `manual_required`.
 3. Dead-lettered jobs: read the job's error code. `credentials_unavailable` means the next section.
-4. Known cause: a retention cleanup that fails every time runs before the heartbeat, the watch renewal and the job claim, so the worker looks alive but claims no work. Look for repeated cleanup errors in the worker log (planned: task 0.2).
+4. A failing retention cleanup does not stop the worker: it logs "Retention cleanup failed; it will be retried at the next interval" and the heartbeat, renewal and job claim carry on. If that line repeats, fix the cause; old rows are not pruned meanwhile.
 
 ### Google says the token expired or was revoked
 

@@ -59,6 +59,48 @@ async def test_worker_survives_claim_failure_and_retries_iteration(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_worker_keeps_working_when_retention_cleanup_fails(monkeypatch):
+    stop_event = asyncio.Event()
+    calls = {"cleanup": 0, "heartbeat": 0, "renew": 0, "claim": 0}
+
+    async def cleanup():
+        calls["cleanup"] += 1
+        if calls["cleanup"] >= 2:
+            stop_event.set()  # ends the loop if cleanup is (wrongly) retried every second
+        raise RuntimeError("retention cleanup is broken")
+
+    async def heartbeat(_owner_id):
+        calls["heartbeat"] += 1
+
+    async def renew(_owner_id):
+        calls["renew"] += 1
+        return False
+
+    async def claim(_owner_id):
+        calls["claim"] += 1
+        stop_event.set()
+        return None
+
+    monkeypatch.setattr(mail_notifications, "prune_retained_records", cleanup)
+    monkeypatch.setattr(mail_notifications, "record_worker_heartbeat", heartbeat)
+    monkeypatch.setattr(mail_notifications, "renew_automation_watch", renew)
+    monkeypatch.setattr(mail_notifications, "claim_notification_job", claim)
+    monkeypatch.setattr(
+        mail_notifications,
+        "settings",
+        SimpleNamespace(
+            GMAIL_RETRY_BACKOFF_INITIAL_SECONDS=0.001,
+            GMAIL_NOTIFICATION_POLL_SECONDS=0.001,
+            RETENTION_CLEANUP_INTERVAL_SECONDS=3600,
+        ),
+    )
+
+    await mail_notifications.run_notification_worker(stop_event, uuid4())
+
+    assert calls == {"cleanup": 1, "heartbeat": 1, "renew": 1, "claim": 1}
+
+
+@pytest.mark.asyncio
 async def test_history_work_limit_transitions_job_to_bounded_resync(monkeypatch):
     owner_id = uuid4()
     claim = mail_notifications.ClaimedNotificationJob(
