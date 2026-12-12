@@ -179,6 +179,11 @@ async def approve_pending_action_endpoint(
             # the provider write, so this is a confirmed safe failure.
             code = "google_reconnect_required" if exc.status_code == 409 else "credentials_unavailable_before_dispatch"
             return await finalize_pre_dispatch_failure(action, code)
+        except Exception:
+            # Any other failure here also happens before a provider write, so the
+            # row must not be left in "processing" for an operator to reconcile.
+            logger.exception("Could not prepare provider services for action %s", action["id"])
+            return await finalize_pre_dispatch_failure(action, "credentials_unavailable_before_dispatch")
         return await execute_claimed_action(action, **services)
     except PendingActionNotFound:
         raise HTTPException(status_code=404, detail="Action not found")

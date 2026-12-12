@@ -363,6 +363,7 @@ The model that reads untrusted content has **no tools** [BUILT for triage]. Plai
 |---|---|
 | Process dies after the provider accepted a write | Row stays `processing`; lease expires; promoted to `reconciliation_required` on next touch; automatic sweep PLANNED |
 | Provider timeout or lost response | `AmbiguousActionOutcome`; never retried; reconcile |
+| Credentials cannot be loaded after approval (any error, for example a database failure) | Nothing was sent, so the action ends `failed` with `credentials_unavailable_before_dispatch` instead of staying `processing` |
 | Duplicate Pub/Sub delivery | Unique `pubsub_message_id`; ignored |
 | Two workers, same message | Lease plus unique `(mailbox, message)` row |
 | Gemini unavailable or slow | Triage work released with backoff; interactive call returns a provider error |
