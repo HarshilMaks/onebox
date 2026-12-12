@@ -140,6 +140,8 @@ The worker renews the Gmail watch under a singleton database lease. Operators
 can request a bounded renewal through `POST /mail/renew-watch` after checking
 `/mail/agent/status`; never call Gmail `users.stop` during a rolling restart.
 
+A resync looks at inbox mail from the last `GMAIL_TRIAGE_RETENTION_DAYS` days
+(14 by default), so an old backlog is not re-analyzed.
 If bounded history recovery reaches `GMAIL_RESYNC_MAX_MESSAGES`, the persisted
 state becomes `manual_required` and the cursor is intentionally not advanced.
 Investigate the queue/status data, establish a safe mailbox baseline under the

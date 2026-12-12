@@ -263,7 +263,7 @@ async def _bounded_resync(
         return "manual_required" if persisted else "lost_lease"
     kwargs: dict[str, Any] = {
         "userId": "me",
-        "q": "in:inbox",
+        "q": f"in:inbox newer_than:{settings.GMAIL_TRIAGE_RETENTION_DAYS}d",
         "maxResults": min(100, remaining),
     }
     if resync.page_token:

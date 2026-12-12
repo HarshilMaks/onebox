@@ -101,6 +101,50 @@ async def test_worker_keeps_working_when_retention_cleanup_fails(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_resync_lists_only_mail_newer_than_the_retention_window(monkeypatch):
+    queries = []
+
+    class Service:
+        def users(self):
+            return self
+
+        def messages(self):
+            return self
+
+        def list(self, **kwargs):
+            queries.append(kwargs["q"])
+            return "list-request"
+
+        def getProfile(self, **_kwargs):
+            return "profile-request"
+
+    async def execute(request, **_kwargs):
+        return {"messages": []} if request == "list-request" else {"historyId": "9"}
+
+    async def complete(_resync, _cursor):
+        return True
+
+    monkeypatch.setattr(mail_notifications, "execute_google_request", execute)
+    monkeypatch.setattr(mail_notifications, "complete_bounded_resync", complete)
+    monkeypatch.setattr(
+        mail_notifications,
+        "settings",
+        SimpleNamespace(GMAIL_RESYNC_MAX_MESSAGES=100, GMAIL_TRIAGE_RETENTION_DAYS=14),
+    )
+
+    outcome = await mail_notifications._bounded_resync(
+        service=Service(),
+        owner_id=uuid4(),
+        mailbox_email="owner@example.test",
+        source_history_id=100,
+        resync=SimpleNamespace(message_count=0, page_token=None),
+    )
+
+    assert outcome == "completed"
+    assert queries == ["in:inbox newer_than:14d"]
+
+
+@pytest.mark.asyncio
 async def test_history_work_limit_transitions_job_to_bounded_resync(monkeypatch):
     owner_id = uuid4()
     claim = mail_notifications.ClaimedNotificationJob(
