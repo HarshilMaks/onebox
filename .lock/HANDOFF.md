@@ -4,11 +4,12 @@
 
 ## 1. Where we are
 
-- **Code baseline:** the code is unchanged since commit `4599ff1` (the PR #6 merge, identical to `55b6dbd`); later commits touch only `.gitignore` and `.lock/`.
-- **Verified on 2026-11-05 at that baseline:** lint clean; OpenAPI drift check passes (34 paths); one Alembic head with no schema drift; **246 tests pass** (unit plus integration on real PostgreSQL); the API boots and answers `/livez`, `/readyz`, `/actions` (401 without a token) and `/mail/triage`.
+- **Code baseline:** on `main` the application code is unchanged since commit `4599ff1` (the PR #6 merge); later commits there touch only docs, tests, `.gitignore` and the MIT `LICENSE`. The branch `fix/audit-findings` (not merged) adds the audit fixes below, one commit each (`git log 4599ff1..fix/audit-findings`).
+- **Audit fixes done on that branch (2026-12-12):** sign-in tokens must carry an audience; the HTML sanitizer no longer stalls on crafted mail; subject line breaks are refused; the worker survives a failing retention cleanup (task 0.2); triage retries are capped (0.3); a resync lists only recent mail; an approve that fails to load credentials is finalized instead of left `processing`; CI fails when the database tests cannot run; HTTP tests for the ledger routes and the push endpoint (0.11).
+- **Verified on 2026-12-12 on that branch:** lint clean; OpenAPI drift check passes; **289 tests pass** against real PostgreSQL. Earlier check at the baseline (2026-11-05): one Alembic head with no schema drift; the API boots and answers `/livez`, `/readyz`, `/actions` (401 without a token) and `/mail/triage`.
 - **Built:** the approval ledger and its states; Gmail, Calendar and Tasks writes with deterministic IDs and markers; reconciliation; Pub/Sub push, notification jobs with leases, triage with zero tools; encrypted credential storage; list endpoints; CI.
 - **Not built:** sign-in and sessions, connections and switches, email-to-proposals bridge, web client, Outlook, demo mode, deploy, rate limits, disconnect.
-- **Decisions are locked in** [DECISIONS/](DECISIONS/). The plan is [ROADMAP.md](ROADMAP.md) (phases and totals) and [TASKS.md](TASKS.md) (every task). The next task is 0.1.
+- **Decisions are locked in** [DECISIONS/](DECISIONS/). The plan is [ROADMAP.md](ROADMAP.md) (phases and totals) and [TASKS.md](TASKS.md) (every task). The next tasks are 0.4 (stuck-action sweep) and 0.13 (reconcile quiet period), then 0.5 to 0.9.
 
 ## 2. Resume prompt (full version)
 
