@@ -9,7 +9,7 @@ from email.utils import getaddresses
 from typing import Any, Mapping
 from uuid import UUID
 
-from sqlalchemy import select, tuple_, update
+from sqlalchemy import func, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 
 from server.action_payloads import canonicalize_action_payload
@@ -61,6 +61,11 @@ class PendingActionExecutionError(Exception):
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+async def _db_now(db: Any) -> datetime:
+    """The database clock: every process shares it, so lease times cannot drift apart."""
+    return await db.scalar(select(func.now()))
 
 
 def issue_command_key() -> str:
@@ -470,7 +475,7 @@ async def claim_pending_action(action_id: UUID, user_id: UUID) -> tuple[dict[str
         )
         if not action:
             raise PendingActionNotFound()
-        now = _now()
+        now = await _db_now(db)
 
         if action.status == "processing" and (
             action.lease_expires_at is None or action.lease_expires_at <= now

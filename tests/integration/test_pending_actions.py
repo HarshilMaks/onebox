@@ -235,6 +235,24 @@ async def test_ambiguous_timeout_is_not_failed_or_retried(pending_db, owner_id, 
 
 
 @pytest.mark.asyncio
+async def test_claim_takes_attempt_and_lease_times_from_the_database_clock(pending_db, owner_id, monkeypatch):
+    action = await create_pending_action(
+        str(owner_id), ACTION_SEND_EMAIL, email_payload(), command_key="command-key-clock"
+    )
+    # An application clock that runs five minutes fast must not move the lease.
+    monkeypatch.setattr(pending_actions, "_now", lambda: datetime.now(timezone.utc) + timedelta(minutes=5))
+
+    _, claimed = await claim_pending_action(action["id"], owner_id)
+
+    assert claimed is True
+    async with pending_db() as session:
+        row = await session.get(PendingAction, action["id"])
+        real_now = datetime.now(timezone.utc)
+        assert abs(row.attempt_started_at - real_now) < timedelta(seconds=30)
+        assert timedelta(minutes=1) < row.lease_expires_at - real_now <= pending_actions.PROCESSING_LEASE
+
+
+@pytest.mark.asyncio
 async def test_gmail_markers_are_deterministic_and_auditable(pending_db, owner_id, immediate_google):
     command_key = "command-key-gmail-marker"
     action = await create_pending_action(str(owner_id), ACTION_SEND_EMAIL, email_payload(), command_key=command_key)
