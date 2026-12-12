@@ -176,13 +176,13 @@ Start from the symptom. "Today" describes what the code does now; "Planned" name
 
 1. Read it: `GET /actions/{action_id}` shows the status and its audit events.
 2. Today: an authorized operator (a user id in `PENDING_ACTION_OPERATOR_IDS`) calls `POST /actions/{action_id}/reconcile`. It searches the provider for the deterministic marker, records what it found, and changes the state only when the outcome is known.
-3. A `processing` row whose 2-minute lease ended more than 60 seconds ago is moved to `reconciliation_required` by the worker's sweep (every `ACTION_SWEEP_INTERVAL_SECONDS`, 30 by default), so it shows "needs checking" within about 3.5 minutes. The audit event is `swept_expired_lease` and the worker logs a warning per row. If rows stay `processing` for longer, the worker is down: check `/readyz`.
+3. A `processing` row whose 2-minute lease ended more than 60 seconds ago is moved to `reconciliation_required` by the worker's sweep (every `ACTION_SWEEP_INTERVAL_SECONDS`, 30 by default), so it shows "needs checking" within about 3.5 minutes. The audit event is `swept_expired_lease` and the worker logs a warning per row. `overdue_processing_actions` in `GET /mail/agent/status` counts the rows the next sweep would promote. Alert when it is above 0 for more than 5 minutes: it means the worker is down or its sweep keeps failing (look for "Stuck-action sweep failed" in the worker log).
 4. Before trusting `failed` on a send, look in Sent, Spam and Trash by hand. Today a lookup that finds nothing can say `failed` at once even if the message lands a few minutes later (planned: task 0.13, a 10-minute quiet period).
 5. Never approve again, resend by hand, edit the stored payload or delete the row. The payload hash check refuses an edited row, and a second send is a duplicate.
 
 ### New mail is not being processed, or `/readyz` is red
 
-1. Check `/livez` and `/readyz`, then with the operator token `/mail/agent/health` and `/mail/agent/status` (valid watch, fresh worker heartbeat, idle recovery, no dead-lettered jobs).
+1. Check `/livez` and `/readyz`, then with the operator token `/mail/agent/health` and `/mail/agent/status` (valid watch, fresh worker heartbeat, idle recovery, no dead-lettered jobs, `overdue_processing_actions` at 0).
 2. Expired watch: `POST /mail/renew-watch` after checking the status. Never call Gmail `users.stop` during a rolling restart. See "Watch renewal, recovery, and reconciliation" above for `manual_required`.
 3. Dead-lettered jobs: read the job's error code. `credentials_unavailable` means the next section.
 4. A failing retention cleanup does not stop the worker: it logs "Retention cleanup failed; it will be retried at the next interval" and the heartbeat, renewal and job claim carry on. If that line repeats, fix the cause; old rows are not pruned meanwhile.

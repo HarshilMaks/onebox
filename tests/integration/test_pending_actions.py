@@ -766,6 +766,21 @@ async def test_sweep_promotes_a_stuck_action_after_the_grace_period_and_audits_i
 
 
 @pytest.mark.asyncio
+async def test_overdue_count_is_exactly_what_the_next_sweep_would_promote(pending_db, owner_id):
+    await _stage_processing(pending_db, owner_id, "overdue-a", lease_ended_seconds_ago=120)
+    await _stage_processing(pending_db, owner_id, "overdue-b", lease_ended_seconds_ago=300)
+    await _stage_processing(pending_db, owner_id, "overdue-in-grace", lease_ended_seconds_ago=30)
+    await _stage_email(owner_id, "overdue-pending")
+
+    async with pending_db() as session:
+        assert await pending_actions.count_overdue_actions(session) == 2
+        assert await promote_stuck_actions(session) == 2
+        await session.commit()
+    async with pending_db() as session:
+        assert await pending_actions.count_overdue_actions(session) == 0
+
+
+@pytest.mark.asyncio
 async def test_sweep_entry_point_commits_in_its_own_session(pending_db, owner_id):
     action = await _stage_processing(pending_db, owner_id, "stuck-entry", lease_ended_seconds_ago=120)
 

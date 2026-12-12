@@ -15,7 +15,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from server.mail.mime import MAX_BODY_BYTES
-from server.models import Base, GmailMailboxState, GmailNotificationJob
+from server.models import Base, GmailMailboxState, GmailNotificationJob, PendingAction
 from server.services import notification_jobs
 from server.services.notification_jobs import (
     AutomationBaselineUnavailable,
@@ -83,6 +83,36 @@ async def seed_mailbox_state(session_factory, owner_id):
             )
         )
         await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_automation_status_reports_actions_stuck_past_their_lease(notification_db):
+    owner_id = uuid.uuid4()
+    await seed_mailbox_state(notification_db, owner_id)
+    assert (await notification_jobs.automation_status(owner_id))["overdue_processing_actions"] == 0
+
+    async with notification_db() as session:
+        now = datetime.now(timezone.utc)
+        session.add(
+            PendingAction(
+                user_id=uuid.uuid4(),
+                action_type="send_email",
+                payload={},
+                payload_hash="0" * 64,
+                idempotency_key="legacy",
+                command_key="command-key-overdue-0001",
+                summary="Send email",
+                status="processing",
+                attempt_token="attempt-token",
+                attempt_count=1,
+                attempt_started_at=now - timedelta(minutes=10),
+                lease_expires_at=now - timedelta(minutes=5),
+                expires_at=now + timedelta(minutes=10),
+            )
+        )
+        await session.commit()
+
+    assert (await notification_jobs.automation_status(owner_id))["overdue_processing_actions"] == 1
 
 
 def test_notification_envelope_rejects_wrong_subscription_and_invalid_history(monkeypatch):

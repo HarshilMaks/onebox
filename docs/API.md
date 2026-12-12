@@ -48,7 +48,7 @@ GET /mail/agent/status HTTP/1.1
 Host: localhost:8000
 Authorization: Bearer <JWT_TOKEN>
 ```
-Provides safe diagnostic telemetry on queue depths, lease states, and history resync status without exposing message content.
+Provides safe diagnostic telemetry on queue depths, lease states, and history resync status without exposing message content. `overdue_processing_actions` counts approved actions still `processing` more than 60 seconds after their lease ended, across all users. It should be 0; if it stays above 0 for more than 5 minutes the worker's sweep is not running.
 
 ## 3. Interactive Executive Agent
 

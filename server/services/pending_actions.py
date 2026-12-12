@@ -388,6 +388,20 @@ async def expire_stale_actions(db: Any, *, now: datetime | None = None) -> int:
             return swept
 
 
+def _overdue_processing(cutoff: datetime) -> Any:
+    """SQL filter for `processing` rows whose lease ended at or before `cutoff` (now minus the grace)."""
+    return and_(
+        PendingAction.status == "processing",
+        or_(PendingAction.lease_expires_at.is_(None), PendingAction.lease_expires_at <= cutoff),
+    )
+
+
+async def count_overdue_actions(db: Any) -> int:
+    """How many `processing` rows the next sweep would promote; above 0 for minutes means the sweep is not running."""
+    cutoff = await _db_now(db) - SWEEP_GRACE
+    return await db.scalar(select(func.count()).select_from(PendingAction).where(_overdue_processing(cutoff))) or 0
+
+
 async def promote_stuck_actions(db: Any, *, now: datetime | None = None) -> int:
     """Move `processing` rows whose lease ended more than SWEEP_GRACE ago to `reconciliation_required`.
 
@@ -402,10 +416,7 @@ async def promote_stuck_actions(db: Any, *, now: datetime | None = None) -> int:
     while True:
         stuck = (
             select(PendingAction.id)
-            .where(
-                PendingAction.status == "processing",
-                or_(PendingAction.lease_expires_at.is_(None), PendingAction.lease_expires_at <= cutoff),
-            )
+            .where(_overdue_processing(cutoff))
             .order_by(PendingAction.lease_expires_at)
             .limit(_EXPIRY_SWEEP_BATCH)
             .with_for_update(skip_locked=True)
