@@ -30,7 +30,7 @@ Order: 0.1, 0.10, 0.2, 0.3, 0.12, 0.11, 0.4, 0.13, 0.5, 0.6, 0.7, 0.8, 0.9. Reas
 | 0.10 | CI on feature branches | 0.1 | main · S | todo |
 | 0.11 | Tests for the Pub/Sub push endpoint | 0.1 | main · S | done |
 | 0.12 | Share the test fakes | 0.1 | main · M | todo |
-| 0.13 | Reconcile quiet period; look in spam and trash | 0.4 | `fix/reconcile-quiet-period` · M | todo |
+| 0.13 | Reconcile quiet period; look in spam and trash | 0.4 | `fix/reconcile-quiet-period` · M | done |
 
 - **0.1** Run the suite against a disposable PostgreSQL and confirm the PostgreSQL-backed tests actually ran (they skip silently when it is unreachable: 202 pass and 44 skip without a database, 246 pass with one). Redis is not needed. *Done when:* all tests pass with those tests executed. *Commits:* none; note a changed count in [HANDOFF.md](HANDOFF.md).
 - **0.2** Today cleanup runs before the heartbeat, watch renewal and job claim, so a persistent failure starves all three while the loop survives and `/readyz` goes stale. *Done when:* a test where cleanup always raises shows the heartbeat, watch renewal and job claim still run (I-15). *Commits:* 1) `fix: keep the notification worker running when retention cleanup fails`.
@@ -44,7 +44,7 @@ Order: 0.1, 0.10, 0.2, 0.3, 0.12, 0.11, 0.4, 0.13, 0.5, 0.6, 0.7, 0.8, 0.9. Reas
 - **0.10** CI currently runs only on pull requests and on `main` or `backend/**` pushes, so a plain branch gets no check until a PR exists. *Done when:* a push to a throwaway `fix/…` branch starts the backend workflow. *Commits:* 1) `chore: run CI on every branch push`.
 - **0.11** Covers the Pub/Sub push route and its auth dependency. *Done when:* a wrong principal returns 403, a missing bearer token returns 401, and a valid push enqueues one job (T-7). If a test exposes a bug, the fix goes in the same commit. *Commits:* 1) `test: cover the push endpoint's auth and happy path`.
 - **0.12** Move the duplicated provider, Redis and clock fakes into one shared test module. *Done when:* the suite passes with the same test count and no duplicated fake remains. *Commits:* 1) `refactor: share provider and clock fakes across tests` 2) `refactor: share the Redis fake across tests`.
-- **0.13** Gmail search lags and can hide a message in spam or trash, yet today a lookup that finds nothing returns `failed` at once. *Done when:* a lookup that finds nothing within 10 minutes of the attempt leaves the action in `reconciliation_required` (I-18), and a sent message that landed in spam is found. *Commits:* 1) `fix: do not declare failed inside the reconcile quiet period` 2) `fix: include spam and trash in the Gmail reconcile lookup` 3) `docs: remove the reconcile gap from the architecture`.
+- **0.13** Gmail search lags and can hide a message in spam or trash, yet today a lookup that finds nothing returns `failed` at once. *Done when:* a lookup that finds nothing within 10 minutes of the attempt leaves the action in `reconciliation_required` (I-18), and a sent message that landed in spam is found. The rule lives in the service so it covers every provider, and a held row keeps its reason so a late success is still accepted. *Commits (as built; the architecture and runbook edits travelled with each fix):* 1) `fix: do not declare failed inside the reconcile quiet period` 2) `fix: include spam and trash in the Gmail reconcile lookup` 3) `docs: record task 0.13 as done`.
 
 ## Phase 1 — Identity · branch `feat/identity` (MS1, part 1)
 
