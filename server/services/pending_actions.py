@@ -42,6 +42,10 @@ PROCESSING_LEASE = timedelta(minutes=2)
 # A finalizer may still land just after the lease ends (slow credential refresh), so the
 # sweep and the touch paths wait this long before calling a row stuck.
 SWEEP_GRACE = timedelta(seconds=60)
+# A lookup that finds nothing is not proof that a write failed: search can lag, and a slow
+# attempt may still land. Reconcile reports "failed" only this long after the attempt started.
+# It must outlast the lease, the grace and one provider call (tests/unit/test_pending_action_timing.py).
+RECONCILE_QUIET_PERIOD = timedelta(minutes=10)
 _EXPIRY_SWEEP_BATCH = 500
 _COMMAND_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
 
@@ -812,6 +816,18 @@ async def reconcile_pending_action(
             return action_to_dict(current)
 
         old_status = row.status
+        held_by_quiet_period = False
+        if outcome.status == "failed" and row.attempt_started_at is not None:
+            # A row that never started an attempt cannot have sent anything, so it has no quiet period.
+            quiet_until = row.attempt_started_at + RECONCILE_QUIET_PERIOD
+            if await _db_now(db) < quiet_until:
+                held_by_quiet_period = True
+                outcome = ReconciliationResult(
+                    "reconciliation_required",
+                    None,
+                    "reconcile_quiet_period",
+                    {**outcome.evidence, "quiet_period_until": quiet_until.isoformat()},
+                )
         if outcome.status == "succeeded":
             row.status = "succeeded"
             row.result = outcome.result
@@ -826,9 +842,12 @@ async def reconcile_pending_action(
             # The state remains explicit; refresh only evidence/reason so the
             # next authorized reconciliation has an auditable trail.
             row.error_code = outcome.error_code
-            row.reconciliation_reason = outcome.error_code
             row.reconciliation_evidence = outcome.evidence
-            row.reconciliation_required_at = _now()
+            if not held_by_quiet_period:
+                # Holding a row back is not a new reason: keeping `processing_lease_expired`
+                # is what lets a late confirmed success still be accepted.
+                row.reconciliation_reason = outcome.error_code
+                row.reconciliation_required_at = _now()
 
         _audit(
             db,

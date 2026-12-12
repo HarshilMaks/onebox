@@ -293,6 +293,10 @@ async def test_gmail_reconciliation_transitions_are_conservative(pending_db, own
     assert success["status"] == "succeeded"
 
     missing, _ = await ambiguous_action("command-key-reconcile-missing")
+    # Past the quiet period, so an empty search is conclusive.
+    await _set_columns(
+        pending_db, missing["id"], attempt_started_at=datetime.now(timezone.utc) - timedelta(minutes=11)
+    )
     not_found = await pending_actions.reconcile_pending_action(
         missing["id"],
         uuid.uuid4(),
@@ -329,6 +333,96 @@ async def test_gmail_reconciliation_transitions_are_conservative(pending_db, own
     )
     assert recovered["status"] == "succeeded"
     assert recovered["result"]["external_id"] == "found-0"
+
+
+async def _reconcile_email(action, *, matches: int):
+    return await pending_actions.reconcile_pending_action(
+        action["id"],
+        uuid.uuid4(),
+        gmail_service=FakeReconcileGmail(action["command_key"], "recipient@example.com", match_count=matches),
+    )
+
+
+async def _attempt_started_minutes_ago(sessions, action_id, minutes: int | None) -> None:
+    started = None if minutes is None else datetime.now(timezone.utc) - timedelta(minutes=minutes)
+    await _set_columns(sessions, action_id, attempt_started_at=started)
+
+
+@pytest.mark.asyncio
+async def test_reconcile_finding_nothing_inside_the_quiet_period_stays_needs_checking(pending_db, owner_id):
+    claimed = await _stage_processing(pending_db, owner_id, "quiet-empty", lease_ended_seconds_ago=120)
+
+    result = await _reconcile_email(claimed, matches=0)
+
+    assert result["status"] == "reconciliation_required"
+    assert result["error_code"] == "reconcile_quiet_period"
+    assert result["reconciliation_reason"] == "processing_lease_expired"  # why it needs checking is unchanged
+    assert (await _audit_events(pending_db, claimed["id"]))[-1] == (
+        "operator_reconciled",
+        "reconciliation_required",
+        "reconciliation_required",
+    )
+
+
+@pytest.mark.asyncio
+async def test_reconcile_finding_nothing_after_the_quiet_period_concludes_failed(pending_db, owner_id):
+    claimed = await _stage_processing(pending_db, owner_id, "quiet-over", lease_ended_seconds_ago=120)
+    await _attempt_started_minutes_ago(pending_db, claimed["id"], 11)
+
+    result = await _reconcile_email(claimed, matches=0)
+
+    assert result["status"] == "failed"
+    assert result["error_code"] == "provider_not_found"
+
+
+@pytest.mark.asyncio
+async def test_reconcile_finding_the_message_inside_the_quiet_period_still_succeeds(pending_db, owner_id):
+    claimed = await _stage_processing(pending_db, owner_id, "quiet-found", lease_ended_seconds_ago=120)
+
+    result = await _reconcile_email(claimed, matches=1)
+
+    assert result["status"] == "succeeded"
+
+
+@pytest.mark.asyncio
+async def test_a_failed_lookup_from_any_provider_is_held_back_inside_the_quiet_period(
+    pending_db, owner_id, monkeypatch
+):
+    claimed = await _stage_processing(pending_db, owner_id, "quiet-any-provider", lease_ended_seconds_ago=120)
+
+    async def provider_says_not_found(*_args, **_kwargs):
+        return action_handlers.ReconciliationResult("failed", None, "provider_not_found", {"lookup": "not_found"})
+
+    monkeypatch.setattr(pending_actions, "reconcile_action", provider_says_not_found)
+
+    held = await pending_actions.reconcile_pending_action(claimed["id"], uuid.uuid4())
+    await _attempt_started_minutes_ago(pending_db, claimed["id"], 11)
+    concluded = await pending_actions.reconcile_pending_action(claimed["id"], uuid.uuid4())
+
+    assert (held["status"], held["error_code"]) == ("reconciliation_required", "reconcile_quiet_period")
+    assert (concluded["status"], concluded["error_code"]) == ("failed", "provider_not_found")
+
+
+@pytest.mark.asyncio
+async def test_an_action_that_never_reached_the_provider_has_no_quiet_period(pending_db, owner_id):
+    claimed = await _stage_processing(pending_db, owner_id, "quiet-never-sent", lease_ended_seconds_ago=120)
+    await _attempt_started_minutes_ago(pending_db, claimed["id"], None)
+
+    result = await _reconcile_email(claimed, matches=0)
+
+    assert result["status"] == "failed"
+
+
+@pytest.mark.asyncio
+async def test_a_late_success_is_still_kept_after_a_quiet_period_reconcile(pending_db, owner_id, immediate_google):
+    claimed = await _stage_processing(pending_db, owner_id, "quiet-then-late", lease_ended_seconds_ago=120)
+    held = await _reconcile_email(claimed, matches=0)
+    assert held["error_code"] == "reconcile_quiet_period"
+
+    result = await execute_claimed_action(claimed, gmail_service=FakeGmail())
+
+    assert result["status"] == "succeeded"
+    assert (await _audit_events(pending_db, claimed["id"]))[-1][0] == "succeeded_late"
 
 
 class _TaskListsWithoutAcknowledgement:
