@@ -6,6 +6,11 @@ on:
     branches:
       - main
       - backend/**
+      - feat/**
+      - fix/**
+      - refactor/**
+      - chore/**
+      - docs/**
 
 permissions:
   contents: read

@@ -21,7 +21,7 @@ Required variable names (set in `.env`, never committed): `ENVIRONMENT`, `SERVIC
 
 ## 2. CI pipeline
 
-`.github/workflows/backend.yml`, "Backend checks". It runs on every pull request and on pushes to `main` and `backend/**`, with `contents: read` permission only. Feature branches (`feat/**`, `fix/**` and so on) get no CI until a pull request exists; TASKS 0.10 adds branch triggers.
+`.github/workflows/backend.yml`, "Backend checks". It runs on every pull request and on pushes to `main`, `backend/**` and the branch prefixes in section 3 (`feat/**`, `fix/**`, `refactor/**`, `chore/**`, `docs/**`), with `contents: read` permission only. A branch gets a check on its first push, before a pull request exists. Once a pull request is open, each push runs the workflow twice (once as a push, once as a pull request); that costs CI minutes but avoids a gap.
 
 | Job | What it checks |
 | --- | --- |
