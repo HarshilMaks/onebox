@@ -423,8 +423,10 @@ async def run_notification_worker(stop_event: asyncio.Event, owner_id: UUID) -> 
         settings.GMAIL_RETRY_BACKOFF_INITIAL_SECONDS,
         settings.GMAIL_NOTIFICATION_POLL_SECONDS,
     )
-    last_retention_cleanup = 0.0
-    last_action_sweep = 0.0
+    # monotonic() counts from boot: start both timers at -inf so the first pass always runs,
+    # however recently the host started.
+    last_retention_cleanup = float("-inf")
+    last_action_sweep = float("-inf")
     while not stop_event.is_set():
         try:
             if monotonic() - last_retention_cleanup >= settings.RETENTION_CLEANUP_INTERVAL_SECONDS:

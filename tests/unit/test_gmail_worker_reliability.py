@@ -68,6 +68,40 @@ async def test_worker_sweeps_stuck_actions_on_its_interval_not_every_iteration(m
 
 
 @pytest.mark.asyncio
+async def test_startup_jobs_run_once_even_on_a_freshly_booted_host(monkeypatch, sweep_calls):
+    # monotonic() counts from boot, so a host up for 5 s must still run both jobs at start.
+    monkeypatch.setattr(mail_notifications, "monotonic", lambda: 5.0)
+    stop_event = asyncio.Event()
+    claims = 0
+    cleanups = 0
+
+    async def claim(_owner_id):
+        nonlocal claims
+        claims += 1
+        if claims == 3:
+            stop_event.set()
+        return None
+
+    async def noop(_owner_id):
+        return False
+
+    async def cleanup():
+        nonlocal cleanups
+        cleanups += 1
+
+    monkeypatch.setattr(mail_notifications, "record_worker_heartbeat", noop)
+    monkeypatch.setattr(mail_notifications, "renew_automation_watch", noop)
+    monkeypatch.setattr(mail_notifications, "claim_notification_job", claim)
+    monkeypatch.setattr(mail_notifications, "prune_retained_records", cleanup)
+    monkeypatch.setattr(mail_notifications, "settings", _worker_settings())
+
+    await mail_notifications.run_notification_worker(stop_event, uuid4())
+
+    assert cleanups == 1
+    assert len(sweep_calls) == 1
+
+
+@pytest.mark.asyncio
 async def test_worker_keeps_working_when_the_stuck_action_sweep_fails(monkeypatch):
     stop_event = asyncio.Event()
     calls = {"sweep": 0, "heartbeat": 0, "claim": 0}
