@@ -24,5 +24,5 @@ PyYAML==6.0.2
 redis==5.2.1
 requests==2.32.3
 SQLAlchemy[asyncio]==2.0.36
-urllib3==2.3.0
+urllib3==2.8.0
 uvicorn[standard]==0.34.0
