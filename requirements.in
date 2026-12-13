@@ -5,7 +5,7 @@ certifi==2026.10.18
 colorama==0.4.6
 cryptography==50.0.1
 email-validator==2.2.0
-fastapi==0.115.6
+fastapi==0.133.0
 google-api-python-client==2.156.0
 google-auth==2.37.0
 google-auth-httplib2==0.2.0
