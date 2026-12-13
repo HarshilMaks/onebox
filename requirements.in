@@ -26,4 +26,3 @@ requests==2.32.3
 SQLAlchemy[asyncio]==2.0.36
 urllib3==2.3.0
 uvicorn[standard]==0.34.0
-vertexai==1.71.1
