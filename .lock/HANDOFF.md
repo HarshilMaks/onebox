@@ -11,7 +11,7 @@
 - **Verified on 2026-12-12 on that branch:** lint clean; OpenAPI drift check passes; **316 tests pass** against real PostgreSQL. Earlier check at the baseline (2026-11-05): one Alembic head with no schema drift; the API boots and answers `/livez`, `/readyz`, `/actions` (401 without a token) and `/mail/triage`.
 - **Built:** the approval ledger and its states; Gmail, Calendar and Tasks writes with deterministic IDs and markers; reconciliation; Pub/Sub push, notification jobs with leases, triage with zero tools; encrypted credential storage; list endpoints; CI.
 - **Not built:** sign-in and sessions, connections and switches, email-to-proposals bridge, web client, Outlook, demo mode, deploy, rate limits, disconnect.
-- **Decisions are locked in** [DECISIONS/](DECISIONS/). The plan is [ROADMAP.md](ROADMAP.md) (phases and totals) and [TASKS.md](TASKS.md) (every task). The next tasks are 0.5 to 0.9 (error envelope, ledger bypasses, cleanups, plaintext credential column, CI audit).
+- **Decisions are locked in** [DECISIONS/](DECISIONS/). The plan is [ROADMAP.md](ROADMAP.md) (phases and totals) and [TASKS.md](TASKS.md) (every task). The next tasks are 0.5 to 0.8 (error envelope, ledger bypasses, cleanups, plaintext credential column).
 
 ## 2. Resume prompt (full version)
 

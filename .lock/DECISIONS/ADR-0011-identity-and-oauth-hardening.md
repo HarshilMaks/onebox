@@ -9,7 +9,7 @@ Today the OAuth callback is unauthenticated, and its state binds only the user i
 ## Decision
 
 1. **The OAuth state row stores a hash of the session id and a PKCE verifier** (single use, 10 minutes). The callback requires a live session whose user equals the state's user.
-2. **Sign-in validates ID tokens with Google's own library.** `python-jose` and the HS256 external-JWT path are deleted when sessions land, not left behind a flag.
+2. **Sign-in validates ID tokens with Google's own library.** The HS256 external-JWT path and the JWT library behind it are deleted when sessions land, not left behind a flag. Until then the library is PyJWT 2.15.1, not `python-jose`: on 2026-12-13 the dependency scan listed 6 advisories against `python-jose` 3.3.0 and 2 against its `ecdsa` dependency, which have no fixed release, so only a replacement cleared them. The swap keeps the existing checks (`exp` and `aud` required, issuer and audience matched, HS256 only) and, on purpose, does not verify `iat`, as `python-jose` did not.
 3. **Sessions are opaque and server-side:** a `__Host-` cookie that is HttpOnly, Secure and SameSite=Lax, with idle and absolute timeouts, a CSRF token and an Origin check on state-changing routes.
 4. **Demo mode is a separate deployment** with no real connections. It is never a login option in the real stack.
 
@@ -30,5 +30,5 @@ Invariant 16 and threat T16; tasks 1.1, 1.2, 2.3 and 6.1 in [TASKS.md](../TASKS.
 ## Action items
 
 1. [ ] ID-token validation tests: wrong audience, tampered nonce, expired (task 1.1).
-2. [ ] Session, CSRF and forgery tests; remove `python-jose` and the HS256 path (task 1.2).
+2. [ ] Session, CSRF and forgery tests; remove PyJWT and the HS256 path (task 1.2).
 3. [ ] A forwarded-link test for the "+" flow (task 2.3).
