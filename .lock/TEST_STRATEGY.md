@@ -25,7 +25,7 @@ Tests never call Google or Vertex AI. Fakes are plain classes and `monkeypatch`,
 - LLM: `_TextProvider` and per-test providers return canned `SimpleNamespace` responses and function calls, injected through `ExecutiveAgent(..., provider=...)`.
 - Redis: in-memory or failing adapters (`_MemoryRedisAdapter`, `FakeRedisAdapter`, `UnavailableRedisAdapter`).
 
-Known weakness: the Gmail fakes are copied across four files and there is no shared `tests/fakes` module or `conftest.py` for unit tests. Consolidate before adding a second provider.
+Known weakness: the Gmail and Redis fakes live inside the test files that use them, and the only shared module is `tests/integration/conftest.py`. Checked on 2026-12-13, they are not copies of each other. The two `FakeGmail` classes fake different calls (`history.list` in one, `messages.send` in the other), and the two Redis fakes share only `setex`. The one repeated piece is a three-line `execute(request)` shim, and the history tests pass without it because the real `execute_google_request` runs `request.execute` itself. Share a fake when a second provider needs the same shape, not before.
 
 ## 3. TDD workflow
 

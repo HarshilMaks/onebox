@@ -75,7 +75,7 @@ When the plan slips, cut from the top of this list and stop as soon as it fits:
 2. 4.3 polish, then the activity screen, then the digest screen (keep the suggestions queue and settings).
 3. 3.5 fault-injection breadth (keep one action type) and 3.6 bounded resync.
 4. 2.5 multi-mailbox fairness (keep one Google connection per user).
-5. 0.9 coverage reporting and 0.12 shared fakes.
+5. 0.9 coverage reporting.
 
 **Never cut:** 0.4, 0.6, 0.13, 1.1, 1.2, 2.3, 2.4, 2.6, 3.2, 3.7 and 4.5. They are the guarantees the project claims, plus the two cheap checks of whether it is useful and whether people want it. 4.5 may shrink to three people but not disappear.
 
