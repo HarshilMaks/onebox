@@ -35,7 +35,7 @@ Known weakness: the Gmail fakes are copied across four files and there is no sha
 4. Docs and contract regeneration (`make contract`) in a `docs:` or `feat:` commit.
 5. Run `make check` before every commit.
 
-Recent history usually lands the test commit after the feature commit (for example the triage work). Going forward, RED comes first locally, and test and fix are committed together. Coverage must be measured, never estimated: no coverage tool is present (`pytest-cov` is not in `requirements-dev.in`), so add one through the dependency process before quoting percentages.
+Recent history usually lands the test commit after the feature commit (for example the triage work). Going forward, RED comes first locally, and test and fix are committed together. Coverage must be measured, never estimated: `pytest-cov` is in `requirements-dev.in` and CI publishes the table in each run's summary, so quote percentages from there. A local run without PostgreSQL skips the database tests and reads low.
 
 ## 4. System invariants
 

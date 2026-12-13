@@ -90,7 +90,9 @@ jobs:
           alembic upgrade head
           alembic check
       - name: Test
-        run: pytest -q
+        run: pytest -q --cov
+      - name: Coverage summary
+        run: coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
       - name: Check migration graph
         run: |
           alembic heads
