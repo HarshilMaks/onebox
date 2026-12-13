@@ -22,7 +22,7 @@ python-dotenv==1.0.1
 pytz==2024.2
 PyYAML==6.0.2
 redis==5.2.1
-requests==2.32.3
+requests==2.33.0
 SQLAlchemy[asyncio]==2.0.36
 urllib3==2.8.0
 uvicorn[standard]==0.34.0
