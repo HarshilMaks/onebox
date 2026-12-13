@@ -25,11 +25,11 @@ Required variable names (set in `.env`, never committed): `ENVIRONMENT`, `SERVIC
 
 | Job | What it checks |
 | --- | --- |
-| `quality` | Installs `requirements-dev.txt` with `--require-hashes`; `pip-compile --dry-run` on both `.in` files (inputs resolve; it does not diff the committed locks); `ruff check .`; `python scripts/generate_openapi.py --check`; `compileall`; `alembic upgrade head` then `alembic check` (model drift) against a PostgreSQL 16.6 service; `pytest -q --cov` (CI exports `PYTHONPATH`; locally use `python -m pytest -q`), then a coverage table in the run summary (report only, no minimum yet); `alembic heads` and `alembic history --verbose`; `docker compose config -q`. |
+| `quality` | Installs `requirements-dev.txt` with `--require-hashes`; `pip-compile --dry-run` on both `.in` files (inputs resolve; it does not diff the committed locks); `ruff check .`; `python scripts/generate_openapi.py --check`; `compileall`; `alembic upgrade head` then `alembic check` (model drift) against a PostgreSQL 16.6 service; `pytest -q --cov` (CI exports `PYTHONPATH`; locally use `python -m pytest -q`), then a coverage table in the run summary (report only, no minimum yet); `pip-audit -r requirements-dev.txt --no-deps`, with known advisories listed in the run summary (report only: `continue-on-error`, so an advisory does not fail the build yet); `alembic heads` and `alembic history --verbose`; `docker compose config -q`. |
 | `image` | `docker build --no-cache`, then asserts the container is non-root and holds no `.env`, `.git`, `.agents`, `tests`, or `*.json` file. Same as `make image-smoke`. |
 | `secrets` | `gitleaks/gitleaks-action@v2` over full git history. |
 
-Not present: a coverage minimum, type checking, `ruff format`, pre-commit hooks, dependency vulnerability scanning, Dependabot or Renovate, a PR template, CODEOWNERS. CI starts no Redis; tests use in-memory fakes.
+Not present: a coverage minimum, type checking, `ruff format`, pre-commit hooks, a dependency scan that fails the build, Dependabot or Renovate, a PR template, CODEOWNERS. CI starts no Redis; tests use in-memory fakes.
 
 ## 3. Branching, PRs, commits
 

@@ -93,6 +93,10 @@ jobs:
         run: pytest -q --cov
       - name: Coverage summary
         run: coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+      - name: Audit locked dependencies
+        # Report only for now: advisories are listed in the run summary and do not fail the build yet.
+        continue-on-error: true
+        run: pip-audit -r requirements-dev.txt --no-deps --progress-spinner off -f markdown >> "$GITHUB_STEP_SUMMARY"
       - name: Check migration graph
         run: |
           alembic heads

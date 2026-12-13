@@ -80,7 +80,7 @@ User refresh tokens · mail, calendar and task content (read from providers) · 
 - **Ledger bypasses:** every REST mail write: `DELETE /mail/emails/{id}` (the only reason for the broad `https://mail.google.com/` scope), `POST /mail/send`, `POST /mail/drafts`, read, unread, star, trash and restore. The assistant's `create_draft` and `mark_as_read` also act immediately.
 - **Legacy plaintext column** `token_json` still exists for a dual-read migration; a backfill command exists in `server/commands/`. Confirm no plaintext rows remain, then drop the column.
 - **What is stored in plain text:** proposal payloads (full message bodies for sends and replies), triage summaries and audit evidence are not encrypted; only tokens are. Redis caches parsed mail for 60 seconds (lists) and 300 seconds (message detail). Retention defaults: proposals 30 days, notification jobs 14 days, triage work 14 days.
-- `python-jose==3.3.0` is pinned; later releases fixed advisories (recalled, not scanned). Add dependency scanning, then bump or replace. CI has no dependency scanning or coverage tooling today.
+- `python-jose==3.3.0` is pinned and `pip-audit` now lists 6 advisories against it (fixed in 3.4.0), plus 2 against its `ecdsa` dependency that have no fixed release. The same scan (2026-12-13) found 72 advisories in 15 locked packages, among them `starlette`, `urllib3`, `requests`, `oauthlib` and `pyasn1`; CI now lists them in the run summary without failing the build. Fix them, then make the scan fail the build.
 - **The HTTP error handler discards detail strings.**
 
 ## 8. Allowed and forbidden claims
