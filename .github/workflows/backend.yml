@@ -99,8 +99,8 @@ jobs:
       - name: Coverage summary
         run: coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
       - name: Audit locked dependencies
-        # Report only for now: advisories are listed in the run summary and do not fail the build yet.
-        continue-on-error: true
+        # Fails the build on any known advisory and writes the list to the run summary. If an advisory
+        # has no fixed release yet, add --ignore-vuln <ID> here with the reason and a date to revisit.
         run: pip-audit -r requirements-dev.txt --no-deps --progress-spinner off -f markdown >> "$GITHUB_STEP_SUMMARY"
       - name: Check migration graph
         run: |
