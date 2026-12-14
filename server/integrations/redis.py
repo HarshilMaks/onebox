@@ -76,28 +76,6 @@ class RedisAdapter:
     async def consume(self, script: str, key: str) -> str | None:
         return await self._run(self.client.eval(script, 1, key))
 
-    async def scan_delete(self, patterns: tuple[str, ...], *, max_keys: int = 1_000) -> int:
-        """Delete matching keys with a complete-operation deadline and hard cap."""
-        keys: list[str] = []
-        await self._acquire_slot()
-        try:
-            async with asyncio.timeout(settings.PROVIDER_TIMEOUT_SECONDS):
-                for pattern in patterns:
-                    async for key in self.client.scan_iter(match=pattern):
-                        keys.append(key)
-                        if len(keys) > max_keys:
-                            raise RedisAdapterError("cache invalidation key cap exceeded")
-                if keys:
-                    await self.client.delete(*keys)
-        except asyncio.CancelledError:
-            raise
-        except RedisAdapterError:
-            raise
-        except (TimeoutError, redis.RedisError) as exc:
-            raise RedisAdapterError() from exc
-        finally:
-            self._slots.release()
-        return len(keys)
 
     async def aclose(self) -> None:
         if self._client is not None:

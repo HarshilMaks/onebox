@@ -47,19 +47,6 @@ class ReconciliationResult:
     evidence: dict[str, Any]
 
 
-def provider_for_action(action_type: str) -> str:
-    providers = {
-        "send_email": "gmail",
-        "send_reply": "gmail",
-        "create_event": "calendar",
-        "create_task": "tasks",
-    }
-    try:
-        return providers[action_type]
-    except KeyError as exc:
-        raise ConfirmedActionFailure("unsupported_action") from exc
-
-
 def gmail_message_id(command_key: str) -> str:
     # 128 deterministic bits avoid MIME header folding while keeping collision
     # probability negligible for a command marker.

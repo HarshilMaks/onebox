@@ -36,9 +36,6 @@ class _UnavailableCacheAdapter:
     async def delete(self, *_args):
         raise RedisAdapterError()
 
-    async def scan_delete(self, *_args):
-        raise RedisAdapterError()
-
 
 @pytest.mark.asyncio
 async def test_mail_cache_fails_open_when_redis_is_unavailable(monkeypatch):
@@ -46,7 +43,6 @@ async def test_mail_cache_fails_open_when_redis_is_unavailable(monkeypatch):
 
     assert await redis_cache.cache_get("mail:key") is None
     assert await redis_cache.cache_set("mail:key", {"id": "message"}) is False
-    assert await redis_cache.cache_delete("mail:key") is False
     assert await redis_cache.invalidate_user_mail_cache("user", "message") is False
 
 

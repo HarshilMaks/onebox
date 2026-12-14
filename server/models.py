@@ -30,7 +30,8 @@ class AgentToken(Base):
     user_email = Column(String, nullable=True)
     # Temporary dual-read storage. New and refreshed credentials are encrypted
     # and clear this field; a later contraction migration will remove it.
-    token_json = Column(JSON, nullable=True)
+    # none_as_null: clearing it stores SQL NULL, so "token_json IS NULL" finds rows without a credential.
+    token_json = Column(JSON(none_as_null=True), nullable=True)
     encrypted_token_payload = Column(Text, nullable=True)
     credential_key_id = Column(String(128), nullable=True)
     credential_format_version = Column(String(16), nullable=True)
