@@ -14,7 +14,7 @@
 
 ## Phase 0 — Foundations (milestone MS0)
 
-Order: 0.1, 0.10, 0.2, 0.3, 0.12, 0.11, 0.4, 0.13, 0.5, 0.6, 0.7, 0.8, 0.9. Reason: 0.10 gives branches a CI run before the first branch task (0.4); 0.12 shares the test fakes before more tests are written.
+Order: 0.1, 0.10, 0.2, 0.3, 0.12, 0.11, 0.4, 0.13, 0.5, 0.6, 0.7, 0.8, 0.9. Reason: 0.10 gives branches a CI run before the first branch task (0.4); 0.12 was closed without code (see its entry).
 
 | ID | Task | Needs | Lands · size | Status |
 |---|---|---|---|---|
@@ -27,9 +27,9 @@ Order: 0.1, 0.10, 0.2, 0.3, 0.12, 0.11, 0.4, 0.13, 0.5, 0.6, 0.7, 0.8, 0.9. Reas
 | 0.7 | Cleanups: README claims, subject filter, JSON null, dead code | 0.1 | main · M | todo |
 | 0.8 | Drop the legacy plaintext credential column | 0.1 | `fix/drop-plaintext-credentials` · M | todo |
 | 0.9 | CI: dependency audit and coverage | 0.10 | `chore/ci-audit-and-coverage` · M | todo |
-| 0.10 | CI on feature branches | 0.1 | main · S | todo |
+| 0.10 | CI on feature branches | 0.1 | main · S | done |
 | 0.11 | Tests for the Pub/Sub push endpoint | 0.1 | main · S | done |
-| 0.12 | Share the test fakes | 0.1 | main · M | todo |
+| 0.12 | Share the test fakes | 0.1 | main · M | done |
 | 0.13 | Reconcile quiet period; look in spam and trash | 0.4 | `fix/reconcile-quiet-period` · M | done |
 
 - **0.1** Run the suite against a disposable PostgreSQL and confirm the PostgreSQL-backed tests actually ran (they skip silently when it is unreachable: 202 pass and 44 skip without a database, 246 pass with one). Redis is not needed. *Done when:* all tests pass with those tests executed. *Commits:* none; note a changed count in [HANDOFF.md](HANDOFF.md).
@@ -41,9 +41,9 @@ Order: 0.1, 0.10, 0.2, 0.3, 0.12, 0.11, 0.4, 0.13, 0.5, 0.6, 0.7, 0.8, 0.9. Reas
 - **0.7** Four small items, each its own commit on `main`: `docs: align README claims with what the code guarantees` · `fix: stop skipping mail by subject keywords` · `fix: store missing credentials as SQL NULL` (use a branch if it needs a migration) · `refactor: remove unused helpers`. *Done when:* a mail titled "Congrats on your promotion" is triaged, and an `IS NULL` check finds credential-less rows.
 - **0.8** *Done when:* the backfill command is run on a database copy, no plaintext rows remain, and a reversible migration drops the column (T-5). *Commits:* 1) `feat: add a check that no plaintext credentials remain` 2) `chore: drop the legacy token_json column`.
 - **0.9** *Done when:* CI reports coverage and runs a dependency scan. The `python-jose` question is answered in an ADR note: it is removed with the external-JWT path in 1.2, unless the scan demands an earlier bump. *Commits:* 1) `chore: report coverage in CI` 2) `chore: scan dependencies for known vulnerabilities` 3) `docs: record the python-jose decision`.
-- **0.10** CI currently runs only on pull requests and on `main` or `backend/**` pushes, so a plain branch gets no check until a PR exists. *Done when:* a push to a throwaway `fix/…` branch starts the backend workflow. *Commits:* 1) `chore: run CI on every branch push`.
+- **0.10** CI currently runs only on pull requests and on `main` or `backend/**` pushes, so a plain branch gets no check until a PR exists. *Done when:* a push to a throwaway `fix/…` branch starts the backend workflow. *Commits (as built):* 1) `chore: run CI on pushes to feature branches`. The trigger lists the five branch prefixes from the naming convention (plus `main` and `backend/**`) instead of `**`, so a branch named outside the convention still waits for a pull request.
 - **0.11** Covers the Pub/Sub push route and its auth dependency. *Done when:* a wrong principal returns 403, a missing bearer token returns 401, and a valid push enqueues one job (T-7). If a test exposes a bug, the fix goes in the same commit. *Commits:* 1) `test: cover the push endpoint's auth and happy path`.
-- **0.12** Move the duplicated provider, Redis and clock fakes into one shared test module. *Done when:* the suite passes with the same test count and no duplicated fake remains. *Commits:* 1) `refactor: share provider and clock fakes across tests` 2) `refactor: share the Redis fake across tests`.
+- **0.12** *Closed without a code change (2026-12-13).* The plan was to move duplicated provider, Redis and clock fakes into one shared module. Checked first: the two Redis fakes share only `setex` (one serves `consume`, the other `get`, `delete` and `incr`), the four clock fakes each stub a different clock (the worker's `monotonic`, the jobs module's `_now`, the ledger's `_now`, and a retry-policy `_Clock`), and the two `FakeGmail` classes fake different calls (`history.list` in one, `messages.send` in the other). The only repeated code is a three-line `execute(request)` shim, and the three history tests pass without it, because the real `execute_google_request` runs `request.execute` itself. Merging unlike fakes would add a shared module without removing real duplication. Revisit when the Outlook connector (Phase 5) needs a fake of the same shape. The Phase 0 estimate is about one day lower; the totals below were not recomputed.
 - **0.13** Gmail search lags and can hide a message in spam or trash, yet today a lookup that finds nothing returns `failed` at once. *Done when:* a lookup that finds nothing within 10 minutes of the attempt leaves the action in `reconciliation_required` (I-18), and a sent message that landed in spam is found. The rule lives in the service so it covers every provider, and a held row keeps its reason so a late success is still accepted. *Commits (as built; the architecture and runbook edits travelled with each fix):* 1) `fix: do not declare failed inside the reconcile quiet period` 2) `fix: include spam and trash in the Gmail reconcile lookup` 3) `docs: record task 0.13 as done`.
 
 ## Phase 1 — Identity · branch `feat/identity` (MS1, part 1)

@@ -21,15 +21,15 @@ Required variable names (set in `.env`, never committed): `ENVIRONMENT`, `SERVIC
 
 ## 2. CI pipeline
 
-`.github/workflows/backend.yml`, "Backend checks". It runs on every pull request and on pushes to `main` and `backend/**`, with `contents: read` permission only. Feature branches (`feat/**`, `fix/**` and so on) get no CI until a pull request exists; TASKS 0.10 adds branch triggers.
+`.github/workflows/backend.yml`, "Backend checks". It runs on every pull request and on pushes to `main`, `backend/**` and the branch prefixes in section 3 (`feat/**`, `fix/**`, `refactor/**`, `chore/**`, `docs/**`), with `contents: read` permission only. A branch gets a check on its first push, before a pull request exists. Once a pull request is open, each push runs the workflow twice (once as a push, once as a pull request); that costs CI minutes but avoids a gap.
 
 | Job | What it checks |
 | --- | --- |
-| `quality` | Installs `requirements-dev.txt` with `--require-hashes`; `pip-compile --dry-run` on both `.in` files (inputs resolve; it does not diff the committed locks); `ruff check .`; `python scripts/generate_openapi.py --check`; `compileall`; `alembic upgrade head` then `alembic check` (model drift) against a PostgreSQL 16.6 service; `pytest -q` (CI exports `PYTHONPATH`; locally use `python -m pytest -q`); `alembic heads` and `alembic history --verbose`; `docker compose config -q`. |
+| `quality` | Installs `requirements-dev.txt` with `--require-hashes`; `pip-compile --dry-run` on both `.in` files (inputs resolve; it does not diff the committed locks); `ruff check .`; `python scripts/generate_openapi.py --check`; `compileall`; `alembic upgrade head` then `alembic check` (model drift) against a PostgreSQL 16.6 service; `pytest -q --cov` (CI exports `PYTHONPATH`; locally use `python -m pytest -q`), then a coverage table in the run summary (report only, no minimum yet); `alembic heads` and `alembic history --verbose`; `docker compose config -q`. |
 | `image` | `docker build --no-cache`, then asserts the container is non-root and holds no `.env`, `.git`, `.agents`, `tests`, or `*.json` file. Same as `make image-smoke`. |
 | `secrets` | `gitleaks/gitleaks-action@v2` over full git history. |
 
-Not present: coverage, type checking, `ruff format`, pre-commit hooks, dependency vulnerability scanning, Dependabot or Renovate, a PR template, CODEOWNERS. CI starts no Redis; tests use in-memory fakes.
+Not present: a coverage minimum, type checking, `ruff format`, pre-commit hooks, dependency vulnerability scanning, Dependabot or Renovate, a PR template, CODEOWNERS. CI starts no Redis; tests use in-memory fakes.
 
 ## 3. Branching, PRs, commits
 

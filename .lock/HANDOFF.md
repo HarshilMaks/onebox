@@ -55,7 +55,7 @@ lint + OpenAPI check + full suite, conventional commit. Minor on main, major on 
 - Minor work happens on `main`, major work on a branch (see ENGINEERING_PRACTICES section 3). Before starting, confirm `main` is up to date with `origin/main` and the working tree is clean. Prefer the main checkout over an auto-created worktree, whose branch name would start with `claude/`.
 - Tests need a throwaway PostgreSQL (not Redis); the required environment variable **names** are in `.github/workflows/backend.yml` and `.env.example`. Never commit values.
 - **Integration tests that need PostgreSQL skip silently when it is unreachable** (44 collected tests: with `DATABASE_URL` exported but no database, a run shows 202 passed and 44 skipped; with it unset they fail with a `KeyError`). Confirm they actually ran before trusting a green result.
-- CI has a PostgreSQL service but no Redis service, and no coverage or dependency-scanning tooling.
+- CI has a PostgreSQL service but no Redis service. It reports coverage in the run summary (no minimum yet) and has no dependency-scanning tooling.
 - Local automation hooks may ask for stated facts before the first shell command or new file; state them and retry.
 - Run databases in disposable containers and remove them afterwards.
 - Generated OpenAPI (`docs/openapi.json`) must be regenerated whenever routes change.
