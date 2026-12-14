@@ -47,16 +47,6 @@ async def cache_get(key: str) -> Any | None:
         return None
 
 
-async def cache_delete(key: str) -> bool:
-    """Best-effort cache delete that never makes a mail request fail."""
-    try:
-        await get_redis_adapter().delete(key)
-        return True
-    except RedisAdapterError:
-        logger.warning("Mail cache delete failed", exc_info=True)
-        return False
-
-
 async def get_user_mail_cache_generation(user_id: str) -> int:
     """Return the active cache generation, treating Redis failure as generation zero.
 
