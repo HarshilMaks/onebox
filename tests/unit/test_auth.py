@@ -4,10 +4,10 @@ from dataclasses import FrozenInstanceError
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
+import jwt
 import pytest
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
-from jose import jwt
 from pydantic import ValidationError
 
 
@@ -96,6 +96,14 @@ def test_valid_token_returns_immutable_normalized_principal(auth_module):
         principal.email = "other@example.com"
     with pytest.raises(TypeError):
         principal.claims["sub"] = str(uuid4())
+
+
+def test_token_issued_a_moment_in_the_future_is_accepted(auth_module):
+    # python-jose never checked "iat"; PyJWT does by default. Keep accepting a token
+    # from an issuer whose clock runs slightly ahead, until the HS256 path goes (task 1.2).
+    token, user_id = _token(auth_module, iat=datetime.now(timezone.utc) + timedelta(seconds=30))
+
+    assert auth_module.get_current_user_info(_credentials(token)).user_id == user_id
 
 
 def test_missing_exp_claim_returns_stable_401(auth_module):

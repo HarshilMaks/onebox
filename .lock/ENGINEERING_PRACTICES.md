@@ -25,11 +25,11 @@ Required variable names (set in `.env`, never committed): `ENVIRONMENT`, `SERVIC
 
 | Job | What it checks |
 | --- | --- |
-| `quality` | Installs `requirements-dev.txt` with `--require-hashes`; `pip-compile --dry-run` on both `.in` files (inputs resolve; it does not diff the committed locks); `ruff check .`; `python scripts/generate_openapi.py --check`; `compileall`; `alembic upgrade head` then `alembic check` (model drift) against a PostgreSQL 16.6 service; `pytest -q --cov` (CI exports `PYTHONPATH`; locally use `python -m pytest -q`), then a coverage table in the run summary (report only, no minimum yet); `alembic heads` and `alembic history --verbose`; `docker compose config -q`. |
+| `quality` | Installs `requirements-dev.txt` with `--require-hashes`; `pip-compile --dry-run` on both `.in` files (inputs resolve; it does not diff the committed locks), then fails if a lock file contains a local absolute path; `ruff check .`; `python scripts/generate_openapi.py --check`; `compileall`; `alembic upgrade head` then `alembic check` (model drift) against a PostgreSQL 16.6 service; `pytest -q --cov` (CI exports `PYTHONPATH`; locally use `python -m pytest -q`), then a coverage table in the run summary (report only, no minimum yet); `pip-audit -r requirements-dev.txt --no-deps`, which fails the build on any known advisory and lists it in the run summary; `alembic heads` and `alembic history --verbose`; `docker compose config -q`. |
 | `image` | `docker build --no-cache`, then asserts the container is non-root and holds no `.env`, `.git`, `.agents`, `tests`, or `*.json` file. Same as `make image-smoke`. |
 | `secrets` | `gitleaks/gitleaks-action@v2` over full git history. |
 
-Not present: a coverage minimum, type checking, `ruff format`, pre-commit hooks, dependency vulnerability scanning, Dependabot or Renovate, a PR template, CODEOWNERS. CI starts no Redis; tests use in-memory fakes.
+Not present: a coverage minimum, type checking, `ruff format`, pre-commit hooks, Dependabot or Renovate, a PR template, CODEOWNERS. CI starts no Redis; tests use in-memory fakes.
 
 ## 3. Branching, PRs, commits
 
@@ -76,8 +76,8 @@ Not present: a coverage minimum, type checking, `ruff format`, pre-commit hooks,
 
 ## 8. Dependencies
 
-- `requirements.in` and `requirements-dev.in` hold exact `==` pins of direct dependencies. `requirements.txt` and `requirements-dev.txt` are pip-compile output (pip-tools 7.4.1) with hashes and are installed with `--require-hashes`. The Dockerfile installs only `requirements.txt` and pins the Python base image to a patch tag.
-- To update: edit the `.in` file, run `pip-compile --generate-hashes --output-file=requirements.txt requirements.in`, then `pip-compile --allow-unsafe --generate-hashes --output-file=requirements-dev.txt requirements-dev.in`. Review the diff, commit `.in` and `.txt` together, and let CI confirm.
+- `requirements.in` and `requirements-dev.in` hold exact `==` pins of direct dependencies. `requirements.txt` and `requirements-dev.txt` are pip-compile output (pip-tools 7.7.0, which needs pip 26.2.2 or newer; both are pinned in the dev lock) with hashes and are installed with `--require-hashes`. The Dockerfile installs only `requirements.txt` and pins the Python base image to a patch tag.
+- To update: edit the `.in` file, run `pip-compile --generate-hashes --output-file=requirements.txt requirements.in`, then `pip-compile --allow-unsafe --generate-hashes --output-file=requirements-dev.txt requirements-dev.in`. Run it from the repository root and into the existing lock file, so other pins keep their versions (`--upgrade-package name==version` moves one more); a lock compiled in another folder records that folder's absolute path in its comments, and CI rejects it. Review the diff, commit `.in` and `.txt` together, and let CI confirm.
 - Update the base image only in a reviewed PR together with the Dockerfile smoke check.
 
 ## 9. Security review checklist

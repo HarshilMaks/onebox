@@ -58,7 +58,7 @@ There is no sign-in screen yet, so a developer signs a short-lived token with th
 ```bash
 TOKEN=$(python - <<'EOF'
 import time, uuid
-from jose import jwt
+import jwt
 from server.config import settings
 print(jwt.encode({"sub": str(uuid.uuid4()), "email": "dev@example.test", "iss": settings.JWT_ISSUER, "aud": settings.JWT_AUDIENCE, "exp": int(time.time()) + 3600}, settings.SECRET_KEY, algorithm=settings.ALGORITHM))
 EOF

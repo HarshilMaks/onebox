@@ -2,10 +2,10 @@
 
 import logging
 
+import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from googleapiclient.discovery import Resource
-from jose import JWTError, jwt
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from server.auth import AuthenticatedPrincipal
@@ -48,12 +48,13 @@ def get_current_user_info(
             algorithms=[settings.ALGORITHM],
             audience=settings.JWT_AUDIENCE,
             issuer=settings.JWT_ISSUER,
-            options={"require_exp": True, "require_aud": True},
+            # python-jose never checked "iat"; keep it that way so a slightly fast issuer clock is not a 401.
+            options={"require": ["exp", "aud"], "verify_iat": False},
         )
         return AuthenticatedPrincipal.from_verified_claims(payload)
     except HTTPException:
         raise
-    except (jwt.ExpiredSignatureError, JWTError, TypeError, ValueError):
+    except (jwt.PyJWTError, TypeError, ValueError):
         logger.warning("JWT authentication failed")
         raise _authentication_error() from None
     except Exception:
