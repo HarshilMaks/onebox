@@ -4,8 +4,10 @@ from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy.dialects import postgresql
 
 from server.auth import AuthenticatedPrincipal
+from server.models import AgentToken
 from server.services import credentials
 from server.services import setup_google
 
@@ -89,3 +91,12 @@ def test_routes_and_provider_dependencies_do_not_parse_raw_token_json_or_use_jwt
     assert "token_json" not in worker
     assert "current_user_email=str(user_info[\"email\"])" not in agent_route
     assert agent_route.count("google_connection.google_email") == 2
+
+
+def test_missing_plaintext_credential_is_stored_as_sql_null_not_json_null():
+    # Setting token_json to None must leave the column NULL. A JSON null would not match
+    # "token_json IS NULL", so a row with no credential would look like one that still has one.
+    column_type = AgentToken.__table__.c.token_json.type
+    dialect = postgresql.dialect()
+
+    assert column_type.dialect_impl(dialect).bind_processor(dialect)(None) is None
