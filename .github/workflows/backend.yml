@@ -79,6 +79,11 @@ jobs:
         run: |
           pip-compile --dry-run requirements.in
           pip-compile --allow-unsafe --dry-run requirements-dev.in
+          # A lock compiled in a temp folder records that folder's absolute path in its comments.
+          if grep -nE '(^|[[:space:]])/(tmp|home|Users|var)/' requirements.txt requirements-dev.txt; then
+            echo "::error::a lock file contains a local absolute path; compile from the repository root"
+            exit 1
+          fi
       - name: Lint
         run: ruff check .
       - name: Verify generated OpenAPI contract
