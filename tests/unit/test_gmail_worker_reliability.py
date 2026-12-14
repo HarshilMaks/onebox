@@ -357,6 +357,31 @@ def test_inbound_triage_does_not_discard_business_email_that_mentions_a_deal():
 
 
 @pytest.mark.parametrize(
+    "subject",
+    [
+        "Congrats on your promotion",
+        "Re: discount terms for the Acme contract",
+        "Draft newsletter for your review",
+        "Please unsubscribe me from the old list",
+    ],
+)
+def test_inbound_triage_does_not_skip_mail_for_words_in_the_subject(subject):
+    assert mail.should_process_email(
+        {"from": "colleague@example.test", "subject": subject, "labels": ["INBOX"]}
+    ) is True
+
+
+def test_inbound_triage_still_skips_gmail_promotions_by_label():
+    assert mail.should_process_email(
+        {
+            "from": "shop@example.test",
+            "subject": "Our weekly offers",
+            "labels": ["INBOX", "CATEGORY_PROMOTIONS"],
+        }
+    ) is False
+
+
+@pytest.mark.parametrize(
     ("labels", "expected"),
     [
         (None, True),
@@ -452,10 +477,10 @@ def test_inbound_parser_rejects_oversized_metadata_before_triage(message):
         ),
         (
             [
-                {"name": "FrOm", "value": "sender@example.test"},
+                {"name": "FrOm", "value": "NoReply@example.test"},
                 {"name": "sUbJeCt", "value": "Monthly newsletter"},
             ],
-            "sender@example.test",
+            "NoReply@example.test",
             "Monthly newsletter",
         ),
     ],

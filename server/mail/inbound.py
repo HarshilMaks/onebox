@@ -25,7 +25,6 @@ def should_process_email(email_content: dict[str, Any]) -> bool:
     if "error" in email_content:
         return False
     from_field = str(email_content.get("from") or "").lower()
-    subject = str(email_content.get("subject") or "").lower()
     raw_labels = email_content.get("labels")
     labels = raw_labels if isinstance(raw_labels, (list, tuple, set)) else ()
     if re.search(r"no[-_.]?reply|donotreply|noreply", from_field):
@@ -33,9 +32,9 @@ def should_process_email(email_content: dict[str, Any]) -> bool:
     spam_labels = {"SPAM", "CATEGORY_PROMOTIONS", "CATEGORY_FORUMS"}
     if any(isinstance(label, str) and label.upper() in spam_labels for label in labels):
         return False
-    # Gmail's CATEGORY_PROMOTIONS label is authoritative for promotions.  Avoid
-    # treating a business message that happens to mention a "deal" as marketing.
-    return not any(keyword in subject for keyword in ("unsubscribe", "newsletter", "promotion", "discount"))
+    # Gmail's labels are the signal for marketing, not words in the subject: "Congrats on your
+    # promotion" is real mail, and a newsletter that gets through is rated low by the model.
+    return True
 
 
 def extract_email_content(email_data: dict[str, Any]) -> dict[str, Any]:
