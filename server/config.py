@@ -119,6 +119,8 @@ class Settings(BaseSettings):
     GMAIL_JOB_RETENTION_DAYS: int = Field(default=14, ge=1, le=3650)
     GMAIL_TRIAGE_RETENTION_DAYS: int = Field(default=14, ge=1, le=3650)
     RETENTION_CLEANUP_INTERVAL_SECONDS: int = Field(default=3600, ge=60, le=86_400)
+    # How often the worker moves actions stuck in "processing" to "needs checking".
+    ACTION_SWEEP_INTERVAL_SECONDS: int = Field(default=30, ge=5, le=3600)
     # Set only for a controlled local/private network. Staging and production
     # otherwise require authenticated TLS Redis; PostgreSQL TLS is always required.
     REDIS_TRUSTED_LOCAL_NETWORK: bool = False
@@ -129,6 +131,7 @@ class Settings(BaseSettings):
     GMAIL_NOTIFICATION_POLL_SECONDS: float = Field(default=1.0, gt=0, le=60)
     GMAIL_NOTIFICATION_LEASE_SECONDS: int = Field(default=120, ge=10, le=3_600)
     GMAIL_NOTIFICATION_MAX_ATTEMPTS: int = Field(default=5, ge=1, le=100)
+    GMAIL_TRIAGE_MAX_ATTEMPTS: int = Field(default=5, ge=1, le=100)
     GMAIL_RETRY_BACKOFF_INITIAL_SECONDS: int = Field(default=5, ge=1, le=3_600)
     GMAIL_RETRY_BACKOFF_MAX_SECONDS: int = Field(default=300, ge=1, le=86_400)
     GMAIL_RESYNC_MAX_MESSAGES: int = Field(default=100, ge=1, le=1_000)
@@ -139,7 +142,7 @@ class Settings(BaseSettings):
     GMAIL_WATCH_RENEWAL_SECONDS: int = Field(default=86_400, ge=300, le=604_800)
     GMAIL_WORKER_LIVENESS_SECONDS: int = Field(default=60, ge=10, le=3_600)
 
-    # JWT contract. Priority 3 will enforce issuer and audience at verification.
+    # JWT contract: verification checks the issuer and audience and requires exp and aud.
     SECRET_KEY: str
     ALGORITHM: Literal["HS256"] = "HS256"
     JWT_ISSUER: str

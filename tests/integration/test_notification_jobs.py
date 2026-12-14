@@ -15,7 +15,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from server.mail.mime import MAX_BODY_BYTES
-from server.models import Base, GmailMailboxState, GmailNotificationJob
+from server.models import Base, GmailMailboxState, GmailNotificationJob, PendingAction
 from server.services import notification_jobs
 from server.services.notification_jobs import (
     AutomationBaselineUnavailable,
@@ -83,6 +83,36 @@ async def seed_mailbox_state(session_factory, owner_id):
             )
         )
         await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_automation_status_reports_actions_stuck_past_their_lease(notification_db):
+    owner_id = uuid.uuid4()
+    await seed_mailbox_state(notification_db, owner_id)
+    assert (await notification_jobs.automation_status(owner_id))["overdue_processing_actions"] == 0
+
+    async with notification_db() as session:
+        now = datetime.now(timezone.utc)
+        session.add(
+            PendingAction(
+                user_id=uuid.uuid4(),
+                action_type="send_email",
+                payload={},
+                payload_hash="0" * 64,
+                idempotency_key="legacy",
+                command_key="command-key-overdue-0001",
+                summary="Send email",
+                status="processing",
+                attempt_token="attempt-token",
+                attempt_count=1,
+                attempt_started_at=now - timedelta(minutes=10),
+                lease_expires_at=now - timedelta(minutes=5),
+                expires_at=now + timedelta(minutes=10),
+            )
+        )
+        await session.commit()
+
+    assert (await notification_jobs.automation_status(owner_id))["overdue_processing_actions"] == 1
 
 
 def test_notification_envelope_rejects_wrong_subscription_and_invalid_history(monkeypatch):
@@ -339,6 +369,34 @@ async def test_resync_and_retryable_triage_work_are_reclaimable(notification_db,
     )
     assert retried is not None
     assert retried.id == triage.id
+
+
+@pytest.mark.asyncio
+async def test_triage_work_is_dead_lettered_after_the_attempt_limit(notification_db, monkeypatch):
+    monkeypatch.setattr(notification_jobs.settings, "GMAIL_TRIAGE_MAX_ATTEMPTS", 2)
+    work_key = {"mailbox_email": "owner@example.com", "message_id": "gmail-poison", "source_history_id": 101}
+
+    for _ in range(2):
+        claim = await claim_triage_work(**work_key)
+        assert claim is not None
+        await release_triage_work(claim, error_code="triage_llm_unavailable")
+        async with notification_db() as session:
+            work = await session.get(notification_jobs.GmailTriageWork, claim.id)
+            work.next_attempt_at = notification_jobs._now()
+            await session.commit()
+
+    assert await claim_triage_work(**work_key) is None
+    assert await notification_jobs.triage_work_is_terminal(
+        mailbox_email="owner@example.com", message_id="gmail-poison"
+    )
+    async with notification_db() as session:
+        work = await session.scalar(
+            select(notification_jobs.GmailTriageWork).where(
+                notification_jobs.GmailTriageWork.message_id == "gmail-poison"
+            )
+        )
+        assert work.state == "dead_letter"
+        assert work.last_error_code == "triage_attempts_exhausted"
 
 
 @pytest.mark.asyncio

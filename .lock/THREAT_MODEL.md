@@ -55,7 +55,7 @@ User refresh tokens · mail, calendar and task content (read from providers) · 
 | T15 | **Ledger bypass** | Remove or route every REST mail write through the ledger | PLANNED (TASKS 0.6) | Medium until done |
 | T16 | **A forwarded OAuth link attaches the victim's account to the attacker's user** | The OAuth state stores a session hash and a PKCE verifier; the callback requires the same live session ([ADR-0011](DECISIONS/ADR-0011-identity-and-oauth-hardening.md)) | PLANNED | Low; today only the email-equality check blocks it, and only for Google |
 | T17 | **A stale or edited proposal runs** (an old tab approves unedited text; Off or Read still runs queued proposals; a send leaves the wrong mailbox) | Approve carries the payload hash; claim rechecks connection, switch and sending account; edit supersedes the original ([ADR-0010](DECISIONS/ADR-0010-approval-and-execution-protocol.md)) | PLANNED | Low |
-| T18 | **A write lands late and reconcile says `failed`** (search lag, spam or trash, a slow provider) | No `failed` inside a 10-minute quiet period; include spam and trash; evaluate draft-then-send (ADR-0010) | PLANNED | Medium |
+| T18 | **A write lands late and reconcile says `failed`** (search lag, spam or trash, a slow provider) | No `failed` inside a 10-minute quiet period; the Gmail lookup includes spam and trash. Residual: an attempt that outlasts the quiet period; draft-then-send (task 2.1) would remove it | BUILT | Medium |
 | T19 | **Injection through invites and look-alike text** (attendees, bidi characters, look-alike domains, calendar data in the reader prompt) | Attendees and recipients limited to the verified sender; reject bidi and control characters; show punycode; the reader sees one message and no calendar data ([ADR-0007](DECISIONS/ADR-0007-zero-tool-reader.md)) | PLANNED | Medium |
 | T20 | **A restored backup resurrects executed approvals** | After a restore, expire `pending` and quarantine `processing` actions before serving ([ADR-0012](DECISIONS/ADR-0012-data-lifecycle.md)) | DOCUMENT | Low |
 | T21 | **Deletion leaves data behind** (summaries, jobs, caches, audit) | Connection-scoped data and a deletion matrix (ADR-0012; [ARCHITECTURE.md](ARCHITECTURE.md) §7) | PLANNED | Medium |
@@ -81,8 +81,7 @@ User refresh tokens · mail, calendar and task content (read from providers) · 
 - **Legacy plaintext column** `token_json` still exists for a dual-read migration; a backfill command exists in `server/commands/`. Confirm no plaintext rows remain, then drop the column.
 - **What is stored in plain text:** proposal payloads (full message bodies for sends and replies), triage summaries and audit evidence are not encrypted; only tokens are. Redis caches parsed mail for 60 seconds (lists) and 300 seconds (message detail). Retention defaults: proposals 30 days, notification jobs 14 days, triage work 14 days.
 - `python-jose==3.3.0` is pinned; later releases fixed advisories (recalled, not scanned). Add dependency scanning, then bump or replace. CI has no dependency scanning or coverage tooling today.
-- **A persistently failing retention cleanup starves the worker.** The loop survives (it logs and retries), but cleanup runs before the heartbeat, watch renewal and job claim, so no work is claimed and `/readyz` reports the worker stale. Triage retries are uncapped. The HTTP error handler discards detail strings.
-- Expired-lease `processing` actions are promoted only on the next approve or reconcile call, not automatically.
+- **The HTTP error handler discards detail strings.**
 
 ## 8. Allowed and forbidden claims
 

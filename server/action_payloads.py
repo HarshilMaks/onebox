@@ -21,7 +21,9 @@ _MAX_TEXT_LENGTH = 20_000
 _PROVIDER_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,256}$")
 
 
-def _clean_text(value: str, field_name: str, *, maximum: int = _MAX_TEXT_LENGTH) -> str:
+def _clean_text(
+    value: str, field_name: str, *, maximum: int = _MAX_TEXT_LENGTH, single_line: bool = False
+) -> str:
     if not isinstance(value, str):
         raise ValueError(f"{field_name} must be text")
     value = value.strip()
@@ -29,6 +31,8 @@ def _clean_text(value: str, field_name: str, *, maximum: int = _MAX_TEXT_LENGTH)
         raise ValueError(f"{field_name} must not be blank")
     if len(value) > maximum or "\x00" in value:
         raise ValueError(f"{field_name} is invalid")
+    if single_line and ("\r" in value or "\n" in value):
+        raise ValueError(f"{field_name} must be a single line")
     return value
 
 
@@ -76,7 +80,10 @@ class SendEmailPayload(ActionPayloadBase):
     @field_validator("subject", "email_body")
     @classmethod
     def validate_text(cls, value: str, info) -> str:
-        return _clean_text(value, info.field_name, maximum=998 if info.field_name == "subject" else _MAX_TEXT_LENGTH)
+        is_subject = info.field_name == "subject"
+        return _clean_text(
+            value, info.field_name, maximum=998 if is_subject else _MAX_TEXT_LENGTH, single_line=is_subject
+        )
 
 
 class SendReplyPayload(ActionPayloadBase):
@@ -102,7 +109,10 @@ class SendReplyPayload(ActionPayloadBase):
     @field_validator("original_subject", "reply_message")
     @classmethod
     def validate_text(cls, value: str, info) -> str:
-        return _clean_text(value, info.field_name, maximum=998 if info.field_name == "original_subject" else _MAX_TEXT_LENGTH)
+        is_subject = info.field_name == "original_subject"
+        return _clean_text(
+            value, info.field_name, maximum=998 if is_subject else _MAX_TEXT_LENGTH, single_line=is_subject
+        )
 
     @field_validator("original_references")
     @classmethod

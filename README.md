@@ -13,7 +13,7 @@
 - **Proposes, then waits.** Ask the assistant to send an email, reply, book an event or add a task and it stores a *pending action* instead of doing it. You approve it with `POST /actions/{id}/approve` and it runs at most once. Creating a draft and marking mail as read are the only things it does without asking.
 - **Summarizes new mail in the background.** A worker receives Gmail push notifications for one configured mailbox and writes a short summary of each new message with a model that has no tools, so a hostile email cannot make it act. Results are at `GET /mail/triage`.
 - **Says so when it is unsure.** If a provider call times out, the action is marked `reconciliation_required` ("needs checking") and is never retried blindly. An operator can look the result up with `POST /actions/{id}/reconcile`.
-- **Keeps credentials encrypted.** Google tokens are encrypted at rest (AES-256-GCM) with a key that lives outside the database.
+- **Encrypts credentials.** Google tokens are stored with AES-256-GCM under a key kept outside the database. A legacy plaintext column is still read for old rows until task 0.8 removes it.
 
 ## How it works
 
@@ -67,7 +67,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "localhost:8000/actions?status=pending
 # {"actions":[],"next_page_token":null}   (nothing is pending yet; without the header you get 401)
 ```
 
-The agent and mail endpoints additionally need real Google credentials and a connected account (`GET /agent/oauth/start`). Request and response examples for every endpoint are in [docs/API.md](docs/API.md).
+The agent and mail endpoints additionally need real Google credentials and a connected account (`GET /agent/oauth/start`). Examples for the agent, action, triage and health endpoints are in [docs/API.md](docs/API.md); the full contract is [`docs/openapi.json`](docs/openapi.json).
 
 ## Safety, and what is not guaranteed yet
 
@@ -75,12 +75,11 @@ What you can rely on:
 
 - The assistant cannot send, reply, book an event or create a task on its own; a person approves each one.
 - A write is dispatched at most once. An unclear outcome is checked against the provider, never retried blindly.
-- OneBox never sees your password and keeps no chat memory. Tokens are encrypted. Proposals, summaries and audit events are stored as plain text with a retention limit (finished proposals 30 days, jobs and summaries 14), and parsed mail is cached in Redis for up to 5 minutes.
+- OneBox never sees your password and keeps no chat memory. Tokens are stored encrypted, except legacy rows not yet migrated. Proposals, summaries and audit events are stored as plain text with a retention limit (finished proposals 30 days, jobs and summaries 14), and parsed mail is cached in Redis for up to 5 minutes.
 
 What is not true yet:
 
 - The direct mail endpoints (`/mail/send`, delete, trash) act as the signed-in user and do not go through the approval ledger. Routing or removing them is the first planned task.
-- A stuck `processing` action becomes "needs checking" only when something touches it; there is no automatic sweep.
 - Nothing here is claimed to be "exactly once", "zero retention" or "cannot be tricked". The threat model lists the gaps: [.lock/THREAT_MODEL.md](.lock/THREAT_MODEL.md).
 
 ---
@@ -89,7 +88,7 @@ What is not true yet:
 
 | Read | For |
 |---|---|
-| [docs/API.md](docs/API.md) | Every endpoint with examples, the event stream and the action state machine |
+| [docs/API.md](docs/API.md) | The agent, action, triage and health endpoints with examples, the event stream and the action state machine |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Every setting, the secret files and the agent profile |
 | [docs/POLICIES.md](docs/POLICIES.md) | Input limits, caching, the tool allowlist, retries and retention |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Docker Compose, deploying, recovery, and what to do when something breaks |
@@ -126,4 +125,4 @@ The full annotated tree is in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#project-
 
 ## Contributing and license
 
-How changes are made here (small commits, tests first, minor work on `main`, larger work on a branch) is in [.lock/ENGINEERING_PRACTICES.md](.lock/ENGINEERING_PRACTICES.md). **License:** none chosen yet, so all rights are reserved until one is added.
+How changes are made here (small commits, tests first, minor work on `main`, larger work on a branch) is in [.lock/ENGINEERING_PRACTICES.md](.lock/ENGINEERING_PRACTICES.md). **License:** [MIT](LICENSE).

@@ -23,6 +23,7 @@ from server.config import settings
 from server.database import AsyncSessionLocal
 from server.models import GmailMailboxState, GmailNotificationJob, GmailTriageWork
 from server.services.credentials import load_connected_google_connection
+from server.services.pending_actions import count_overdue_actions
 
 
 class NotificationValidationError(ValueError):
@@ -350,6 +351,14 @@ async def claim_triage_work(
         if row.lease_expires_at is not None and row.lease_expires_at > now:
             return None
         if row.next_attempt_at is not None and row.next_attempt_at > now:
+            return None
+        if row.attempt_count >= settings.GMAIL_TRIAGE_MAX_ATTEMPTS:
+            # A message that keeps failing must not hold back every later message.
+            row.state = "dead_letter"
+            row.last_error_code = "triage_attempts_exhausted"
+            row.next_attempt_at = None
+            row.processed_at = now
+            await db.commit()
             return None
         row.attempt_count += 1
         row.lease_token = secrets.token_urlsafe(32)
@@ -847,6 +856,8 @@ async def automation_status(owner_id: UUID) -> dict[str, Any] | None:
             "worker_heartbeat_at": state.worker_heartbeat_at,
             "queue_depth": queue_depth or 0,
             "failure_count": failure_count or 0,
+            # Global, not per mailbox. Above 0 for more than a few minutes: the sweep is not running.
+            "overdue_processing_actions": await count_overdue_actions(db),
         }
 
 

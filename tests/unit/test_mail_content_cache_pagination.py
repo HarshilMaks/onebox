@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import time
 from datetime import datetime, timezone
 from typing import Any
 
@@ -9,6 +10,7 @@ import pytest
 from server import redis_cache
 from server.mail.mime import (
     MAX_BODY_BYTES,
+    MAX_HTML_TAG_DEPTH,
     MAX_MIME_PART_DEPTH,
     MAX_MIME_PARTS,
     extract_mail_content,
@@ -57,6 +59,30 @@ def test_html_only_mime_is_explicitly_sanitized_and_never_loads_remote_content()
     assert '<a href="https://example.test/path" rel="noopener noreferrer">safe</a>' in sanitized
     for forbidden in ("script", "onclick", "javascript:", "<img", "tracker", "cid:", "data:", "<form", "<svg", "<style", "url("):
         assert forbidden not in sanitized
+
+
+def test_html_with_many_unclosed_and_stray_tags_is_sanitized_in_bounded_time():
+    crafted = "<b>" * 40_000 + "</i>" * 30_000
+    assert len(crafted) < MAX_BODY_BYTES
+
+    started = time.perf_counter()
+    content = extract_mail_content({"mimeType": "text/html", "body": {"data": _encoded(crafted)}})
+    elapsed = time.perf_counter() - started
+
+    assert content.sanitized_html is not None
+    assert elapsed < 2.0
+
+
+def test_html_nesting_is_capped_but_the_text_is_kept():
+    levels = MAX_HTML_TAG_DEPTH + 50
+    crafted = "<div>" * levels + "deep text" + "</div>" * levels
+
+    content = extract_mail_content({"mimeType": "text/html", "body": {"data": _encoded(crafted)}})
+
+    assert content.sanitized_html is not None
+    assert content.sanitized_html.count("<div>") == MAX_HTML_TAG_DEPTH
+    assert content.sanitized_html.count("</div>") == MAX_HTML_TAG_DEPTH
+    assert "deep text" in content.body
 
 
 @pytest.mark.asyncio

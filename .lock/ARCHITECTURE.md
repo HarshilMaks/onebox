@@ -300,11 +300,11 @@ sequenceDiagram
   A-->>U: action state
 ```
 
-Planned changes to this flow ([ADR-0010](DECISIONS/ADR-0010-approval-and-execution-protocol.md)): the approve request carries the payload hash the user saw; the claim rechecks the connection, the Propose switch and the sending account; editing a proposal atomically rejects the original; and a confirmed result is accepted after the lease expired when the attempt token still matches.
+Planned changes to this flow ([ADR-0010](DECISIONS/ADR-0010-approval-and-execution-protocol.md)): the approve request carries the payload hash the user saw; the claim rechecks the connection, the Propose switch and the sending account; and editing a proposal atomically rejects the original. A confirmed result is already accepted after the lease expired (see section 11).
 
 ### 8.4 Unknown outcome and reconcile [BUILT]
 
-An operator calls `POST /actions/{id}/reconcile`. A read-only lookup (Gmail marker search, Calendar event get, Tasks marker scan) moves the action to `succeeded`, `failed`, or leaves it `reconciliation_required` with fresh evidence. An expired-lease `processing` action is promoted to `reconciliation_required` on the next approve attempt or reconcile call. **Gaps:** nothing promotes it automatically yet (TASKS 0.4), and a Gmail lookup that finds nothing returns `failed` at once, although the write may land late or hide in spam or trash. Planned (ADR-0010, TASKS 0.13): no `failed` within 10 minutes of the attempt, spam and trash included, and a read-only reconcile that owners can run on their own action.
+An operator calls `POST /actions/{id}/reconcile`. A read-only lookup (Gmail marker search, Calendar event get, Tasks marker scan) moves the action to `succeeded`, `failed`, or leaves it `reconciliation_required` with fresh evidence. A `processing` action whose lease ended more than 60 seconds ago is promoted to `reconciliation_required` by the worker's sweep (every 30 seconds), or on the next approve attempt or reconcile call; a confirmed success that arrives afterwards is still kept (ADR-0010 rule 5). A lookup that finds nothing says `failed` only 10 minutes after the attempt started (`RECONCILE_QUIET_PERIOD`); before that the row stays `reconciliation_required` with `error_code` `reconcile_quiet_period` and its reason unchanged, so a late confirmed success is still kept. The rule sits in the service, so it covers Gmail, Calendar and any later provider. The Gmail lookup searches spam and trash too. **Gaps:** owners cannot reconcile their own action (ADR-0010, task 4.1), and an attempt that outlasted the quiet period could still be lost (draft-then-send is a spike, task 2.1).
 
 ### 8.5 Disconnect [PLANNED]
 
@@ -331,7 +331,7 @@ stateDiagram-v2
 
 ### Background work [BUILT, retry edges simplified]
 
-`gmail_notification_jobs`: `pending → processing → succeeded`. After `GMAIL_NOTIFICATION_MAX_ATTEMPTS` (default 5) a job returns to `pending` and the mailbox enters a bounded resync; a job reaches `dead_letter` only when that resync hits its cap (`GMAIL_RESYNC_MAX_MESSAGES`, default 100), the mailbox state is missing, or a worker dead-letters it. `gmail_triage_work`: `processing → succeeded | noop | dead_letter`. Both use leases (the job lease is 120 seconds) and `next_attempt_at` for backoff. Tasks that find nothing during reconcile stay `reconciliation_required`. Known gap: triage retries are not capped (TASKS 0.3).
+`gmail_notification_jobs`: `pending → processing → succeeded`. After `GMAIL_NOTIFICATION_MAX_ATTEMPTS` (default 5) a job returns to `pending` and the mailbox enters a bounded resync; a job reaches `dead_letter` only when that resync hits its cap (`GMAIL_RESYNC_MAX_MESSAGES`, default 100), the mailbox state is missing, or a worker dead-letters it. `gmail_triage_work`: `processing → succeeded | noop | dead_letter`. Both use leases (the job lease is 120 seconds) and `next_attempt_at` for backoff. Tasks that find nothing during reconcile stay `reconciliation_required`. After `GMAIL_TRIAGE_MAX_ATTEMPTS` (default 5) a triage row is dead-lettered as `triage_attempts_exhausted`, so one failing message cannot hold back later mail (TASKS 0.3).
 
 ## 10. Security architecture
 
@@ -361,13 +361,14 @@ The model that reads untrusted content has **no tools** [BUILT for triage]. Plai
 
 | Failure | Behavior |
 |---|---|
-| Process dies after the provider accepted a write | Row stays `processing`; lease expires; promoted to `reconciliation_required` on next touch; automatic sweep PLANNED |
+| Process dies after the provider accepted a write | Row stays `processing`; 60 s after the lease ends the worker's sweep promotes it to `reconciliation_required` and audits it (`swept_expired_lease`); an operator reconciles it |
 | Provider timeout or lost response | `AmbiguousActionOutcome`; never retried; reconcile |
+| Credentials cannot be loaded after approval (any error, for example a database failure) | Nothing was sent, so the action ends `failed` with `credentials_unavailable_before_dispatch` instead of staying `processing` |
 | Duplicate Pub/Sub delivery | Unique `pubsub_message_id`; ignored |
 | Two workers, same message | Lease plus unique `(mailbox, message)` row |
 | Gemini unavailable or slow | Triage work released with backoff; interactive call returns a provider error |
 | Redis down | Cache treated as miss; OAuth state flow fails closed |
-| Retention cleanup raises | Today the loop survives (it logs and retries), but cleanup runs before the heartbeat, watch renewal and job claim, so a persistent failure claims no work and `/readyz` reports the worker stale (TASKS 0.2). Target: cleanup isolated from the loop |
+| Retention cleanup raises | The failure is logged and isolated: the heartbeat, watch renewal and job claim keep running, and the next cleanup waits for its interval (TASKS 0.2) |
 | Gmail watch expires | Renewed by worker; resync on stale history id |
 
 ## 12. Capacity and cost estimate

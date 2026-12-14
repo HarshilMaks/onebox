@@ -24,6 +24,7 @@ MAX_INLINE_IMAGE_BYTES = 1 * 1024 * 1024
 MAX_HEADER_VALUE_CHARS = 4_096
 MAX_MIME_PART_DEPTH = 32
 MAX_MIME_PARTS = 512
+MAX_HTML_TAG_DEPTH = 100
 
 _ALLOWED_TAGS = frozenset(
     {
@@ -84,6 +85,7 @@ class _StrictHtmlSanitizer(HTMLParser):
         self._output: list[str] = []
         self._text: list[str] = []
         self._open_tags: list[str] = []
+        self._open_counts: dict[str, int] = {}
         self._drop_depth = 0
 
     @staticmethod
@@ -106,6 +108,9 @@ class _StrictHtmlSanitizer(HTMLParser):
             return
         if tag not in _ALLOWED_TAGS:
             return
+        # shortcut: a self-closing tag dropped here can close its nearest open twin; only reachable past the cap.
+        if tag not in _VOID_TAGS and len(self._open_tags) >= MAX_HTML_TAG_DEPTH:
+            return
 
         rendered_attrs = ""
         if tag == "a":
@@ -118,6 +123,7 @@ class _StrictHtmlSanitizer(HTMLParser):
         self._output.append(f"<{tag}{rendered_attrs}>")
         if tag not in _VOID_TAGS:
             self._open_tags.append(tag)
+            self._open_counts[tag] = self._open_counts.get(tag, 0) + 1
         if tag in _TEXT_BREAK_TAGS:
             self._text.append("\n")
 
@@ -132,10 +138,11 @@ class _StrictHtmlSanitizer(HTMLParser):
             if tag in _DROP_CONTENT_TAGS:
                 self._drop_depth -= 1
             return
-        if tag not in _ALLOWED_TAGS or tag in _VOID_TAGS or tag not in self._open_tags:
+        if tag not in _ALLOWED_TAGS or tag in _VOID_TAGS or not self._open_counts.get(tag):
             return
         while self._open_tags:
             current = self._open_tags.pop()
+            self._open_counts[current] -= 1
             self._output.append(f"</{current}>")
             if current == tag:
                 break

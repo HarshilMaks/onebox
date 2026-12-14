@@ -59,13 +59,15 @@ The application uses typed Pydantic settings (`server/config.py`) that fail fast
 | `PUBSUB_SUBSCRIPTION` | If worker | `None` | Full GCP Pub/Sub subscription path (`projects/{p}/subscriptions/{s}`). |
 | `PUBSUB_PUSH_AUDIENCE` | If worker | `None` | Expected audience in the Google-signed OIDC push authorization token. |
 | `PUBSUB_PUSH_SERVICE_ACCOUNT_EMAIL` | If worker | `None` | Authorized service account email delivering Pub/Sub push requests. |
-| `GMAIL_RESYNC_MAX_MESSAGES` | No | `100` | Maximum messages recovered during history resync before entering `manual_required`. |
+| `GMAIL_RESYNC_MAX_MESSAGES` | No | `100` | Maximum messages recovered during history resync before entering `manual_required`. A resync lists only inbox mail from the last `GMAIL_TRIAGE_RETENTION_DAYS` days. |
 | `GMAIL_HISTORY_MAX_MESSAGES` | No | `100` | Maximum normal-history messages processed by one notification job before bounded recovery. |
 | `GMAIL_HISTORY_MAX_PAGES` | No | `10` | Maximum normal-history pages read by one notification job before bounded recovery. |
 | `GMAIL_NOTIFICATION_LEASE_SECONDS` | No | `120` | Lease length for a claimed notification job, message triage, resync, or watch renewal. |
 | `GMAIL_NOTIFICATION_MAX_ATTEMPTS` | No | `5` | Job attempts before the mailbox switches to bounded resync. |
+| `GMAIL_TRIAGE_MAX_ATTEMPTS` | No | `5` | Analysis attempts for one message before it is dead-lettered (`triage_attempts_exhausted`) so it cannot block later mail. |
 | `GMAIL_RETRY_BACKOFF_INITIAL_SECONDS` / `GMAIL_RETRY_BACKOFF_MAX_SECONDS` | No | `5` / `300` | Exponential backoff range for job, triage, resync, and watch retries. |
 | `GMAIL_WATCH_RENEWAL_SECONDS` | No | `86400` | Renew the Gmail watch when it expires within this window. |
+| `ACTION_SWEEP_INTERVAL_SECONDS` | No | `30` | How often the worker moves an action stuck in `processing` to "needs checking" once its 2-minute lease has been over for 60 seconds. Range 5 to 3600. |
 | `GMAIL_WORKER_LIVENESS_SECONDS` | No | `60` | Heartbeat age after which health and readiness report the worker as stale. |
 | `PUBSUB_MAX_ENVELOPE_BYTES` | No | `65536` | Maximum Pub/Sub push body size. |
 | `PENDING_ACTION_RETENTION_DAYS` | No | `30` | Days to keep terminal pending actions. |

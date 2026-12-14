@@ -12,6 +12,18 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from server.models import Base
 from server.services import pending_actions, triage_results
 
+DATABASE_SKIP_REASON = "disposable PostgreSQL database is unavailable"
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """With REQUIRE_DB=1 (CI sets it) a missing database fails the run instead of skipping tests."""
+    outcome = yield
+    report = outcome.get_result()
+    if os.environ.get("REQUIRE_DB") == "1" and report.skipped and DATABASE_SKIP_REASON in str(report.longrepr):
+        report.outcome = "failed"
+        report.longrepr = f"REQUIRE_DB=1 but the {DATABASE_SKIP_REASON}"
+
 
 @pytest.fixture
 async def pending_db(monkeypatch):

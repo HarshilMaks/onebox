@@ -30,6 +30,7 @@ jobs:
     env:
       ENVIRONMENT: test
       PYTHONPATH: ${{ github.workspace }}
+      REQUIRE_DB: "1"
       SERVICE_ROLE: api
       AUTOMATION_ENABLED: "false"
       DATABASE_URL: postgresql+asyncpg://onebox:test-password@localhost:5432/onebox

@@ -9,7 +9,7 @@ from email.utils import getaddresses
 from typing import Any, Mapping
 from uuid import UUID
 
-from sqlalchemy import select, tuple_, update
+from sqlalchemy import and_, func, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 
 from server.action_payloads import canonicalize_action_payload
@@ -39,6 +39,13 @@ SUPPORTED_ACTIONS = {
 }
 PENDING_ACTION_TTL = timedelta(minutes=15)
 PROCESSING_LEASE = timedelta(minutes=2)
+# A finalizer may still land just after the lease ends (slow credential refresh), so the
+# sweep and the touch paths wait this long before calling a row stuck.
+SWEEP_GRACE = timedelta(seconds=60)
+# A lookup that finds nothing is not proof that a write failed: search can lag, and a slow
+# attempt may still land. Reconcile reports "failed" only this long after the attempt started.
+# It must outlast the lease, the grace and one provider call (tests/unit/test_pending_action_timing.py).
+RECONCILE_QUIET_PERIOD = timedelta(minutes=10)
 _EXPIRY_SWEEP_BATCH = 500
 _COMMAND_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
 
@@ -61,6 +68,18 @@ class PendingActionExecutionError(Exception):
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+async def _db_now(db: Any) -> datetime:
+    """The database clock: every process shares it, so lease times cannot drift apart."""
+    return await db.scalar(select(func.now()))
+
+
+def _lease_promotable(row: PendingAction, db_now: datetime) -> bool:
+    """True once a `processing` row's lease ended more than SWEEP_GRACE ago (or never had one)."""
+    return row.status == "processing" and (
+        row.lease_expires_at is None or row.lease_expires_at + SWEEP_GRACE <= db_now
+    )
 
 
 def issue_command_key() -> str:
@@ -373,6 +392,84 @@ async def expire_stale_actions(db: Any, *, now: datetime | None = None) -> int:
             return swept
 
 
+def _overdue_processing(cutoff: datetime) -> Any:
+    """SQL filter for `processing` rows whose lease ended at or before `cutoff` (now minus the grace)."""
+    return and_(
+        PendingAction.status == "processing",
+        or_(PendingAction.lease_expires_at.is_(None), PendingAction.lease_expires_at <= cutoff),
+    )
+
+
+async def count_overdue_actions(db: Any) -> int:
+    """How many `processing` rows the next sweep would promote; above 0 for minutes means the sweep is not running."""
+    cutoff = await _db_now(db) - SWEEP_GRACE
+    return await db.scalar(select(func.count()).select_from(PendingAction).where(_overdue_processing(cutoff))) or 0
+
+
+async def promote_stuck_actions(db: Any, *, now: datetime | None = None) -> int:
+    """Move `processing` rows whose lease ended more than SWEEP_GRACE ago to `reconciliation_required`.
+
+    A crash after the provider accepted a write leaves the row `processing` for ever, because
+    nothing re-dispatches it. This only changes what the row says (it may have gone through),
+    audits each row and logs it, so an overdue action is never mistaken for a running one.
+    Locked rows (a finalizer is writing) are skipped until the next pass. Runs inside the
+    caller's transaction and compares against the database clock.
+    """
+    cutoff = (now or await _db_now(db)) - SWEEP_GRACE
+    promoted = 0
+    while True:
+        stuck = (
+            select(PendingAction.id)
+            .where(_overdue_processing(cutoff))
+            .order_by(PendingAction.lease_expires_at)
+            .limit(_EXPIRY_SWEEP_BATCH)
+            .with_for_update(skip_locked=True)
+        )
+        result = await db.execute(
+            update(PendingAction)
+            .where(PendingAction.id.in_(stuck), PendingAction.status == "processing")
+            .values(
+                status="reconciliation_required",
+                error_code="processing_lease_expired",
+                reconciliation_reason="processing_lease_expired",
+                reconciliation_evidence={"promotion": "stuck_action_sweep"},
+                reconciliation_required_at=func.now(),
+                processed_at=func.now(),
+            )
+            .returning(PendingAction.id, PendingAction.attempt_token, PendingAction.attempt_count)
+        )
+        rows = result.all()
+        db.add_all(
+            PendingActionAuditEvent(
+                action_id=row.id,
+                event_type="swept_expired_lease",
+                old_status="processing",
+                new_status="reconciliation_required",
+                attempt_token=row.attempt_token,
+                reason="processing_lease_expired",
+                evidence={"promotion": "stuck_action_sweep", "attempt_count": row.attempt_count},
+            )
+            for row in rows
+        )
+        for row in rows:
+            logger.warning(
+                "Action %s was still processing after its lease (attempt %s); now needs checking",
+                row.id,
+                row.attempt_count,
+            )
+        promoted += len(rows)
+        if len(rows) < _EXPIRY_SWEEP_BATCH:
+            return promoted
+
+
+async def sweep_stuck_actions() -> int:
+    """Run `promote_stuck_actions` in its own session and commit, for the worker loop."""
+    async with AsyncSessionLocal() as db:
+        promoted = await promote_stuck_actions(db)
+        await db.commit()
+        return promoted
+
+
 async def list_pending_actions(
     user_id: UUID,
     *,
@@ -470,11 +567,9 @@ async def claim_pending_action(action_id: UUID, user_id: UUID) -> tuple[dict[str
         )
         if not action:
             raise PendingActionNotFound()
-        now = _now()
+        now = await _db_now(db)
 
-        if action.status == "processing" and (
-            action.lease_expires_at is None or action.lease_expires_at <= now
-        ):
+        if _lease_promotable(action, now):
             _mark_reconciliation_required(
                 db,
                 action,
@@ -536,16 +631,33 @@ async def _finalize_claimed_action(
     event_type: str,
     evidence: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Fence finalization on status+attempt token so stale workers cannot win."""
+    """Fence finalization on status+attempt token so stale workers cannot win.
+
+    The lease only tells the sweep when to start worrying; nothing re-dispatches a
+    `processing` row, so a result that arrives after the lease ended is still the
+    answer for this attempt and is kept (ADR-0010 rule 5). A *success* is also kept
+    when the sweep already filed the row as "needs checking" for an expired lease and
+    the attempt token still matches. A late failure or unknown outcome changes nothing
+    there: the row already says "needs checking", which is the honest state.
+    """
     attempt_token = _require_attempt_token(action)
     action_id = UUID(str(action["id"]))
+    can_finalize = PendingAction.status == "processing"
+    if status == "succeeded":
+        can_finalize = or_(
+            can_finalize,
+            and_(
+                PendingAction.status == "reconciliation_required",
+                PendingAction.reconciliation_reason == "processing_lease_expired",
+            ),
+        )
     async with AsyncSessionLocal() as db:
         row = await db.scalar(
             select(PendingAction)
             .where(
                 PendingAction.id == action_id,
-                PendingAction.status == "processing",
                 PendingAction.attempt_token == attempt_token,
+                can_finalize,
             )
             .with_for_update()
         )
@@ -555,14 +667,10 @@ async def _finalize_claimed_action(
                 raise PendingActionNotFound()
             return action_to_dict(current)
 
-        if row.lease_expires_at is None or row.lease_expires_at <= _now():
-            _mark_reconciliation_required(
-                db,
-                row,
-                reason="processing_lease_expired",
-                evidence={"finalizer": event_type},
-            )
-        elif status == "reconciliation_required":
+        if row.status == "reconciliation_required":
+            event_type = "succeeded_late"
+            evidence = {**(evidence or {}), "late": True}
+        if status == "reconciliation_required":
             _mark_reconciliation_required(
                 db,
                 row,
@@ -674,9 +782,7 @@ async def reconcile_pending_action(
         row = await db.scalar(select(PendingAction).where(PendingAction.id == action_id).with_for_update())
         if row is None:
             raise PendingActionNotFound()
-        if row.status == "processing" and (
-            row.lease_expires_at is None or row.lease_expires_at <= _now()
-        ):
+        if _lease_promotable(row, await _db_now(db)):
             _mark_reconciliation_required(
                 db,
                 row,
@@ -710,6 +816,18 @@ async def reconcile_pending_action(
             return action_to_dict(current)
 
         old_status = row.status
+        held_by_quiet_period = False
+        if outcome.status == "failed" and row.attempt_started_at is not None:
+            # A row that never started an attempt cannot have sent anything, so it has no quiet period.
+            quiet_until = row.attempt_started_at + RECONCILE_QUIET_PERIOD
+            if await _db_now(db) < quiet_until:
+                held_by_quiet_period = True
+                outcome = ReconciliationResult(
+                    "reconciliation_required",
+                    None,
+                    "reconcile_quiet_period",
+                    {**outcome.evidence, "quiet_period_until": quiet_until.isoformat()},
+                )
         if outcome.status == "succeeded":
             row.status = "succeeded"
             row.result = outcome.result
@@ -724,9 +842,12 @@ async def reconcile_pending_action(
             # The state remains explicit; refresh only evidence/reason so the
             # next authorized reconciliation has an auditable trail.
             row.error_code = outcome.error_code
-            row.reconciliation_reason = outcome.error_code
             row.reconciliation_evidence = outcome.evidence
-            row.reconciliation_required_at = _now()
+            if not held_by_quiet_period:
+                # Holding a row back is not a new reason: keeping `processing_lease_expired`
+                # is what lets a late confirmed success still be accepted.
+                row.reconciliation_reason = outcome.error_code
+                row.reconciliation_required_at = _now()
 
         _audit(
             db,
