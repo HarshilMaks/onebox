@@ -27,7 +27,7 @@ flowchart LR
   worker -->|"short summaries"| results["Triage results"]
 ```
 
-An agent never writes to Google itself. It stores a typed proposal; only the ledger executes, and only after you approve.
+The assistant never writes to Google itself. It stores a typed proposal; only the ledger executes it, and only after you approve. The direct mail endpoints are the exception (see below).
 
 ---
 
@@ -74,7 +74,7 @@ The agent and mail endpoints additionally need real Google credentials and a con
 What you can rely on:
 
 - The assistant cannot send, reply, book an event or create a task on its own; a person approves each one.
-- A write is dispatched at most once. An unclear outcome is checked against the provider, never retried blindly.
+- A write that goes through the ledger is dispatched at most once. An unclear outcome is checked against the provider, never retried blindly.
 - OneBox never sees your password and keeps no chat memory. Tokens are stored encrypted, except legacy rows not yet migrated. Proposals, summaries and audit events are stored as plain text with a retention limit (finished proposals 30 days, jobs and summaries 14), and parsed mail is cached in Redis for up to 5 minutes.
 
 What is not true yet:
@@ -101,7 +101,7 @@ The estimate for the Google part is about 7–15 weeks at 30 hours a week ([ROAD
 
 | Phase | Outcome | State |
 |---|---|---|
-| 0 Foundations | Audit fixes; every write goes through the approval ledger | next |
+| 0 Foundations | Audit fixes; every write goes through the approval ledger | in progress |
 | 1 Identity | Sign in with Google | planned |
 | 2 Connections | A "+" for each app, Off / Read / Propose switches, disconnect and delete | planned |
 | 3 Email to proposals | New mail becomes validated suggestions | planned |
