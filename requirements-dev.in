@@ -1,7 +1,7 @@
 # Development/test tooling. Runtime packages are constrained by the hashed runtime lock.
 -r requirements.txt
-pip-tools==7.4.1
-pip==24.3.1
+pip-tools==7.7.0
+pip==26.2.2
 pip-audit==2.10.1
 pytest==8.3.4
 pytest-asyncio==0.25.2

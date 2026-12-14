@@ -76,7 +76,7 @@ Not present: a coverage minimum, type checking, `ruff format`, pre-commit hooks,
 
 ## 8. Dependencies
 
-- `requirements.in` and `requirements-dev.in` hold exact `==` pins of direct dependencies. `requirements.txt` and `requirements-dev.txt` are pip-compile output (pip-tools 7.4.1) with hashes and are installed with `--require-hashes`. The Dockerfile installs only `requirements.txt` and pins the Python base image to a patch tag.
+- `requirements.in` and `requirements-dev.in` hold exact `==` pins of direct dependencies. `requirements.txt` and `requirements-dev.txt` are pip-compile output (pip-tools 7.7.0, which needs pip 26.2.2 or newer; both are pinned in the dev lock) with hashes and are installed with `--require-hashes`. The Dockerfile installs only `requirements.txt` and pins the Python base image to a patch tag.
 - To update: edit the `.in` file, run `pip-compile --generate-hashes --output-file=requirements.txt requirements.in`, then `pip-compile --allow-unsafe --generate-hashes --output-file=requirements-dev.txt requirements-dev.in`. Run it from the repository root and into the existing lock file, so other pins keep their versions (`--upgrade-package name==version` moves one more); a lock compiled in another folder records that folder's absolute path in its comments, and CI rejects it. Review the diff, commit `.in` and `.txt` together, and let CI confirm.
 - Update the base image only in a reviewed PR together with the Dockerfile smoke check.
 
