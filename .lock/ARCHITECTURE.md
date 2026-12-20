@@ -406,6 +406,7 @@ All figures are [ESTIMATE] unless a source is named; assumptions are stated so t
 | Session-bound OAuth; own sessions | No forwarded-link account linking | More code than a library flow | A managed auth provider is adopted | [0011](DECISIONS/ADR-0011-identity-and-oauth-hardening.md) |
 | Connection-scoped data; tombstones | Real deletion; no re-proposals | Migration work | Scale beyond the demo | [0012](DECISIONS/ADR-0012-data-lifecycle.md) |
 | Approval tiers by reversibility | Approval effort goes where a mistake cannot be undone | A second concept to explain | A user test shows people skip the details on tier C | [0013](DECISIONS/ADR-0013-approval-tiers.md) |
+| Google agent access path (proposed, undecided) | No surprise break when Google enforces its agent rule on 2027-02-01 | Task 2.2 may move earlier | Google defines "agent" or moves the dates | [0014](DECISIONS/ADR-0014-google-agent-access-path.md) |
 
 ## 15. Open design questions
 
