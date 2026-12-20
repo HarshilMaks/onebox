@@ -126,4 +126,4 @@ The full annotated tree is in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#project-
 
 ## Contributing and license
 
-How changes are made here (small commits, tests first, minor work on `main`, larger work on a branch) is in [.lock/ENGINEERING_PRACTICES.md](.lock/ENGINEERING_PRACTICES.md). **License:** none chosen yet, so all rights are reserved until one is added.
+How changes are made here (small commits, tests first, minor work on `main`, larger work on a branch) is in [.lock/ENGINEERING_PRACTICES.md](.lock/ENGINEERING_PRACTICES.md). **License:** [MIT](LICENSE).

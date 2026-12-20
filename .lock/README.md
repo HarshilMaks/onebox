@@ -17,7 +17,7 @@ Today (built): Google Gmail, Calendar and Tasks; background mail summaries; the 
 | Product | [PRD.md](PRD.md) | What are we building, for whom, and how do we know it works? |
 | Product | [FRONTEND.md](FRONTEND.md) | What do the screens do, and what is the design system? |
 | Architecture | [ARCHITECTURE.md](ARCHITECTURE.md) | How is it built (as-built vs planned), with diagrams |
-| Architecture | [DECISIONS/](DECISIONS/) | Why each major choice was made (ADR-0001 to ADR-0013) |
+| Architecture | [DECISIONS/](DECISIONS/) | Why each major choice was made (ADR-0001 to ADR-0014) |
 | Architecture | [THREAT_MODEL.md](THREAT_MODEL.md) | What can go wrong, and what stops it |
 | Architecture | [CONNECTORS.md](CONNECTORS.md) | Which apps, in what order, and how a new app is added |
 | Plan | [ROADMAP.md](ROADMAP.md) | Phases, milestones, estimates, cut lines |
